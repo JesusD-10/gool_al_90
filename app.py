@@ -1,23 +1,19 @@
 import argparse
 import hmac
-import io
-import json
 import os
 import secrets
 import sqlite3
 import sys
-from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
+from datetime import datetime, timedelta, timezone
 
-ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT / ".deps"))
+from nucleo import (DATA, DatosInvalidos, autenticar, by_id, catalog, cobro_activo, database, days,
+                    dia_por_defecto, es_pro, filtrar, guardar_captura, indicadores, payment_ready,
+                    registrar, seleccion, telegram, ultimo_pago)
 from flask import Flask, abort, flash, g, redirect, render_template, request, send_file, session, url_for
-from PIL import Image, UnidentifiedImageError
-from werkzeug.security import check_password_hash, generate_password_hash
+
+from api import api
 
 app = Flask(__name__)
-DATA = Path(os.getenv("GOOL_DATA", str(ROOT / "privado")))
-DATA.mkdir(parents=True, exist_ok=True)
 key = DATA / "sesion.key"
 if not key.exists():
     try:
@@ -28,33 +24,7 @@ if not key.exists():
 app.config.update(SECRET_KEY=key.read_bytes(), MAX_CONTENT_LENGTH=6 * 1024**2,
                   SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   SESSION_COOKIE_SECURE=os.getenv("GOOL_HTTPS") == "1")
-
-
-def database():
-    conn = sqlite3.connect(DATA / "cuentas.sqlite", timeout=15)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
-    return conn
-
-
-with database() as conn:
-    conn.executescript("""
-    CREATE TABLE IF NOT EXISTS cuenta (
-      id INTEGER PRIMARY KEY, correo TEXT UNIQUE NOT NULL, clave TEXT NOT NULL,
-      nombre TEXT NOT NULL, apellido TEXT NOT NULL, telefono TEXT NOT NULL, vence TEXT);
-    CREATE TABLE IF NOT EXISTS pago (
-      id INTEGER PRIMARY KEY, cuenta INTEGER REFERENCES cuenta(id), estado TEXT DEFAULT 'pendiente',
-      creado TEXT DEFAULT CURRENT_TIMESTAMP, captura BLOB NOT NULL);
-    CREATE UNIQUE INDEX IF NOT EXISTS pendiente ON pago(cuenta) WHERE estado='pendiente';
-    CREATE TABLE IF NOT EXISTS seleccion (
-      partido TEXT PRIMARY KEY, mercado TEXT NOT NULL, stake INTEGER NOT NULL,
-      motivo TEXT NOT NULL, pro INTEGER NOT NULL);
-    """)
-
-catalog = json.loads((ROOT / "partidos.json").read_text(encoding="utf-8-sig"))
-matches = sorted(catalog["matches"], key=lambda m: m["date"])
-by_id = {str(m["id"]): m for m in matches}
-days = sorted({m["date"][:10] for m in matches})
+app.register_blueprint(api)
 
 
 @app.template_filter("estado")
@@ -74,8 +44,10 @@ def local_time(value):
 @app.before_request
 def context():
     g.db = database()
+    if request.path.startswith("/api/"):
+        return  # La API usa tokens Bearer, sin cookies de sesión (ver api.py).
     g.user = g.db.execute("SELECT * FROM cuenta WHERE id=?", (session.get("id"),)).fetchone()
-    g.pro = bool(g.user and g.user["vence"] and g.user["vence"] >= date.today().isoformat())
+    g.pro = es_pro(g.user)
     if "token" not in session:
         session["token"] = secrets.token_hex(24)
     if request.method == "POST" and not hmac.compare_digest(session["token"], request.form.get("token", "")):
@@ -90,21 +62,14 @@ def close_db(error):
 
 @app.context_processor
 def settings():
-    telegram = os.getenv("GOOL_TELEGRAM", "")
-    return dict(telegram=telegram if telegram.startswith("https://t.me/") else "",
-                paid=os.getenv("GOOL_PRO_PAGO") == "1")
+    return dict(telegram=telegram(), paid=cobro_activo())
 
 
 @app.get("/")
 def home():
-    default = catalog.get("defaultDate", days[-1] if days else "")
-    day = request.args.get("fecha", default)
+    day = request.args.get("fecha", dia_por_defecto())
     league = request.args.get("liga", "")
-    query = request.args.get("q", "").strip().casefold()
-    fixtures = [m for m in matches if m["date"].startswith(day)]
-    leagues = sorted({m["league"] for m in fixtures})
-    shown = [m for m in fixtures if (not league or league == m["league"]) and
-             (not query or query in (m["home"] + " " + m["away"]).casefold())]
+    shown, leagues = filtrar(day, league, request.args.get("q", ""))
     return render_template("home.html", day=day, days=days, leagues=leagues, league=league,
                            fixtures=shown, q=request.args.get("q", ""), catalog=catalog)
 
@@ -114,18 +79,10 @@ def detail(match_id):
     m = by_id.get(match_id)
     if not m:
         abort(404)
-    histories = [m.get("homeHistory", []), m.get("awayHistory", [])]
-    indicators = []
-    for history in histories:
-        n = len(history)
-        indicators.append(None if not n else dict(n=n, wins=sum(r["result"] == "G" for r in history),
-                          goals=sum(r["scored"] for r in history)/n,
-                          both=sum(r["allowed"] > 0 and r["scored"] > 0 for r in history),
-                          over=sum(r["allowed"] + r["scored"] >= 3 for r in history)))
-    pick = g.db.execute("SELECT * FROM seleccion WHERE partido=?", (match_id,)).fetchone()
-    locked = bool(pick and pick["pro"] and not g.pro and settings()["paid"])
+    histories, indicators = indicadores(m)
+    pick, locked = seleccion(g.db, match_id, g.pro)
     return render_template("match.html", m=m, histories=histories, indicators=indicators,
-                           pick=None if locked else pick, locked=locked)
+                           pick=pick, locked=locked)
 
 
 @app.route("/cuenta", methods=["GET","POST"])
@@ -135,36 +92,28 @@ def account():
         if action == "salir":
             session.clear()
             return redirect("/")
-        email = request.form.get("correo", "").strip().casefold()
+        email = request.form.get("correo", "")
         password = request.form.get("clave", "")
         if action == "registro":
-            fields = [request.form.get(k, "").strip() for k in ("nombre","apellido","telefono")]
-            if not all(fields) or any(len(s)>120 for s in fields) or "@" not in email or len(email)>250 or not 10<=len(password)<=256:
-                flash("Revisa tus datos. La contraseña debe tener entre 10 y 256 caracteres.")
-                return redirect(url_for("account", modo="registro"))
             try:
-                with g.db:
-                    g.db.execute("INSERT INTO cuenta(correo,clave,nombre,apellido,telefono) VALUES(?,?,?,?,?)",
-                                 (email, generate_password_hash(password), *fields))
+                registrar(g.db, email, password,
+                          *(request.form.get(k, "") for k in ("nombre","apellido","telefono")))
+            except DatosInvalidos as error:
+                flash(str(error))
+                return redirect(url_for("account", modo="registro"))
             except sqlite3.IntegrityError:
                 flash("Ese correo ya tiene una cuenta.")
                 return redirect(url_for("account"))
-        user = g.db.execute("SELECT * FROM cuenta WHERE correo=?", (email,)).fetchone()
-        if not user or not check_password_hash(user["clave"], password):
+        user = autenticar(g.db, email, password)
+        if not user:
             flash("Revisa tu correo y contraseña.")
             return redirect(url_for("account"))
         session.clear()
         session["id"] = user["id"]
         return redirect(url_for("account"))
-    last = g.db.execute("SELECT estado FROM pago WHERE cuenta=? ORDER BY id DESC LIMIT 1",
-                        (g.user["id"],)).fetchone() if g.user else None
     return render_template("account.html", register=request.args.get("modo")=="registro",
-                           last=last, ready=payment_ready(), price=os.getenv("GOOL_PRECIO", ""))
-
-
-def payment_ready():
-    return bool(os.getenv("GOOL_PRO_PAGO") == "1" and os.getenv("GOOL_PRECIO")
-                and (DATA / "yape.png").is_file())
+                           last=ultimo_pago(g.db, g.user), ready=payment_ready(),
+                           price=os.getenv("GOOL_PRECIO", ""))
 
 
 @app.get("/yape-qr")
@@ -182,16 +131,9 @@ def receipt():
         upload = request.files.get("captura")
         if not upload:
             raise ValueError()
-        with Image.open(upload.stream) as img:
-            if img.format not in ("JPEG","PNG","WEBP") or img.width * img.height > 16_000_000:
-                raise ValueError()
-            img.thumbnail((1800,1800))
-            output = io.BytesIO()
-            img.convert("RGB").save(output, "JPEG", quality=85)
-        with g.db:
-            g.db.execute("INSERT INTO pago(cuenta,captura) VALUES(?,?)",(g.user["id"],output.getvalue()))
+        guardar_captura(g.db, g.user["id"], upload.stream)
         flash("Recibimos tu comprobante para revisión.")
-    except (ValueError, OSError, Image.DecompressionBombError, UnidentifiedImageError):
+    except ValueError:
         flash("Selecciona una captura JPG, PNG o WebP válida.")
     except sqlite3.IntegrityError:
         flash("Ya tienes un comprobante pendiente.")
@@ -240,4 +182,3 @@ if __name__ == "__main__":
         from waitress import serve
         print(f"http://127.0.0.1:{args.port}", flush=True)
         serve(app, host="127.0.0.1", port=args.port)
-

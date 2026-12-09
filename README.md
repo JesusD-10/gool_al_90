@@ -9,6 +9,10 @@ python app.py
 
 La web local abre en http://127.0.0.1:8090. Para actualizar el catálogo desde un nuevo respaldo, ejecuta `python datos.py RUTA_DEL_DUMP --fecha AAAA-MM-DD --salida partidos.json` y reinicia el servidor. El catálogo es una foto de la base en la fecha de corte. Los antecedentes y probabilidades proceden del archivo. El registro de usuarios del nuevo proyecto es independiente.
 
+## API para apps móviles
+
+El mismo servidor expone una API JSON en `/api/v1` para las apps Android e iOS, con login por token. Consulta [API.md](API.md).
+
 ## Operación
 
 Configura `GOOL_TELEGRAM` con la URL HTTPS oficial del canal. Las probabilidades y selecciones se muestran gratis al iniciar. El editor puede guardar una selección por partido con `python app.py --seleccion ID_PARTIDO --mercado "Texto del mercado" --motivo "Análisis" --stake 2 --pro`. El ID está en la dirección de la ficha. Omite `--pro` para las selecciones gratuitas.
