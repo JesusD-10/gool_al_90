@@ -75,7 +75,7 @@ Los mercados secundarios se calculan así:
 
 El stake sale de un cuarto de Kelly sobre la selección con más ventaja (entre 3 % y 35 %) frente a la mejor cuota prepartido. Las cuotas cubren 1X2 (`operational_odds_snapshots`) y goles, ambos anotan, córners y tarjetas (`api_football_odds`, enlazada por `af-<fixture>`). Si no hay ventaja, es un stake de confianza de 1 a 3.
 
-En el catálogo del 8 de diciembre, esas selecciones con ventaja **no han rendido**: entre −4,5 % y −6,3 % por unidad en 1X2, goles, ambos anotan y tarjetas, y +1,9 % en córners (314 selecciones, dentro del ruido). `/modelos` lo muestra (`meta.models.valueBets`). No presentes la ventaja como dinero seguro.
+En el catálogo del 8 de diciembre, esas selecciones con ventaja **no han rendido**: entre −4,5 % y −6,3 % por unidad en 1X2, goles, ambos anotan y tarjetas, y +1,9 % en córners (314 selecciones, dentro del ruido). `/modelos` lo muestra (`meta.models.valueBets`). No presentes la ventaja como dinero seguro. Por eso el stake de Kelly tiene un tope de 3 unidades (`STAKE_MAX` en `generar.py`); el stake de confianza también va de 1 a 3. Súbelo solo si `valueBets` muestra rendimiento positivo con varios meses de partidos.
 
 ## Cómo trabajamos entre agentes
 

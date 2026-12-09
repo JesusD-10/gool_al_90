@@ -50,6 +50,9 @@ FAMILIAS = {"1x2": "1X2 y doble oportunidad", "goals": "Goles (más/menos)", "bt
             "corners": "Córners", "cards": "Tarjetas"}
 VENTAJA_MIN = 0.03
 VENTAJA_MAX = 0.35   # una ventaja mayor suele indicar un error del modelo o de la cuota, no una oportunidad
+# Tope del stake de Kelly mientras ningún mercado demuestre rendimiento positivo en partidos jugados
+# (ver meta.models.valueBets). Subirlo solo con evidencia de varios meses.
+STAKE_MAX = 3
 ESTADOS = {"finished": "Finalizado", "scheduled": "Programado", "postponed": "Aplazado",
            "cancelled": "Cancelado", "in_progress": "En juego", "pending": "Resultado pendiente"}
 
@@ -772,10 +775,11 @@ def elegir_stake(final, goles, mercado, local, visita, valor=()):
     if con_valor:
         o = con_valor[0]
         kelly = o["edge"] / (o["odds"] - 1)
-        stake = int(min(10, max(1, round(kelly * 0.25 * 100))))
+        stake = int(min(STAKE_MAX, max(1, round(kelly * 0.25 * 100))))
         return {"market": o["market"], "family": o["family"], "probability": o["probability"],
                 "fairOdds": o["fairOdds"], "odds": o["odds"], "edge": o["edge"], "stake": stake, "method": "kelly",
-                "note": "Cuarto de Kelly sobre la mejor cuota prepartido; 1 unidad = 1 % del banco."}
+                "note": f"Cuarto de Kelly sobre la mejor cuota prepartido, con tope de {STAKE_MAX} unidades "
+                        "porque la ventaja aún no está demostrada; 1 unidad = 1 % del banco."}
     # Sin cuota con valor: la selección más probable que todavía paga al menos 1,25.
     candidatas = [o for o in opciones if o[1] <= 0.80] or opciones
     mercado_txt, p, _ = max(candidatas, key=lambda o: o[1])
