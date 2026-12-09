@@ -1,23 +1,71 @@
 # Gool al 90
 
-Ejecuta desde esta carpeta en PowerShell:
+Web de análisis de fútbol con estadísticas, modelos de predicción y stake sugerido. Desde la carpeta del proyecto, en PowerShell:
 
 ```powershell
 python -m pip install --target .deps -r requirements.txt
+python -m pip install -r requirements-datos.txt
+python generar.py --respaldo ..\sportsdata_db.20261208-completo.dump
 python app.py
 ```
 
-La web local abre en http://127.0.0.1:8090. Para actualizar el catálogo desde un nuevo respaldo, ejecuta `python datos.py RUTA_DEL_DUMP --fecha AAAA-MM-DD --salida partidos.json` y reinicia el servidor. El catálogo es una foto de la base en la fecha de corte. Los antecedentes y probabilidades proceden del archivo. El registro de usuarios del nuevo proyecto es independiente.
+La web local abre en http://127.0.0.1:8090.
+
+## Datos y modelos
+
+`generar.py` crea `catalogo.sqlite`, el archivo que leen la web y la API. Puede leer de dos fuentes:
+
+- **PostgreSQL** del `.env` de la carpeta superior: `python generar.py`.
+- **Un respaldo `pg_dump`**: `python generar.py --respaldo RUTA`. Si existe el archivo `.sha256`, verifica la firma antes de leer.
+
+Opciones del generador:
+- `--fecha AAAA-MM-DD` fija la fecha de corte. Por defecto se toma del nombre del respaldo, o es el día actual si se lee de PostgreSQL.
+- `--salida RUTA` cambia dónde se escribe el catálogo.
+
+Tarda unos dos minutos. Al terminar imprime las métricas de cada modelo. La web toma el catálogo nuevo sin reiniciar.
+
+Cada partido se analiza solo con información anterior a su fecha. Los modelos son:
+- Elo;
+- Poisson;
+- Dixon-Coles;
+- regresión logística;
+- Bayes ingenuo;
+- una red neuronal que los combina y da la probabilidad final.
+
+Los mercados de goles, marcador exacto, ambos anotan, remates, remates al arco, córners y tarjetas salen de Dixon-Coles y de modelos de Poisson. La metodología y el rendimiento se ven en `/modelos`.
+
+## Páginas
+
+- `/`: jornada por fecha, con filtros por liga, estado y equipo.
+- `/partido/ID`: ficha con las pestañas Resumen, Análisis IA, Probabilidades, H2H, Forma, Estadísticas, Clasificación y Noticias.
+- `/ligas`, `/liga/ID` y `/equipo/ID`: clasificación, resultados y próximos partidos.
+- `/modelos`: metodología y métricas de validación y en vivo.
+- `/cuenta`: registro, inicio de sesión y suscripción Pro.
 
 ## API para apps móviles
 
-El mismo servidor expone una API JSON en `/api/v1` para las apps Android e iOS, con login por token. Consulta [API.md](API.md).
+El mismo servidor expone una API JSON en `/api/v1` para las apps Android e iOS, con inicio de sesión por token. Consulta [API.md](API.md).
 
 ## Operación
 
-Configura `GOOL_TELEGRAM` con la URL HTTPS oficial del canal. Las probabilidades y selecciones se muestran gratis al iniciar. El editor puede guardar una selección por partido con `python app.py --seleccion ID_PARTIDO --mercado "Texto del mercado" --motivo "Análisis" --stake 2 --pro`. El ID está en la dirección de la ficha. Omite `--pro` para las selecciones gratuitas.
+Configura `GOOL_TELEGRAM` con la URL HTTPS oficial del canal.
 
-Para activar suscripciones coloca el QR real en `privado/yape.png`, configura `GOOL_PRECIO` en soles y `GOOL_PRO_PAGO=1`, y reinicia la aplicación. El período inicial configurado es de 30 días. El comprobante queda pendiente hasta que el administrador confirme el abono en Yape. Desde la carpeta del servidor:
+Durante el lanzamiento, todo el análisis es gratuito. Con `GOOL_PRO_PAGO=1`, el análisis de los modelos queda reservado para Pro: probabilidades, mercados, stake y explicación. La jornada, el H2H, la forma, las estadísticas, la clasificación y las noticias siguen siendo gratuitas.
+
+El editor puede guardar una selección propia por partido:
+
+```powershell
+python app.py --seleccion ID_PARTIDO --mercado "Texto del mercado" --motivo "Análisis" --stake 2 --pro
+```
+
+El ID está en la dirección de la ficha. Omite `--pro` para las selecciones gratuitas.
+
+Para activar las suscripciones:
+1. Coloca el QR real en `privado/yape.png`.
+2. Configura `GOOL_PRECIO` en soles y `GOOL_PRO_PAGO=1`.
+3. Reinicia la aplicación.
+
+El período configurado es de 30 días. Cada comprobante queda pendiente hasta que el administrador confirme el abono en Yape. Desde la carpeta del servidor:
 
 ```powershell
 python app.py --pendientes
@@ -25,4 +73,12 @@ python app.py --captura ID_PAGO
 python app.py --aprobar ID_PAGO
 ```
 
-Para denegar una solicitud usa `--rechazar ID_PAGO`. La copia de la captura se abre desde el directorio privado. Las cuentas, comprobantes, selecciones y la clave de sesión se guardan en `privado`. Para cambiar la ubicación configura `GOOL_DATA`. El servidor solo publica archivos de `static`. El alojamiento de producción requiere almacenamiento persistente, HTTPS, `GOOL_HTTPS=1` y un proxy al proceso local.
+Para denegar una solicitud, usa `--rechazar ID_PAGO`.
+
+Las cuentas, los comprobantes, las selecciones y la clave de sesión se guardan en `privado`. Para cambiar esa ubicación, configura `GOOL_DATA`; para usar otro catálogo, `GOOL_CATALOGO`.
+
+El servidor solo publica archivos de `static`. En producción hacen falta almacenamiento persistente, HTTPS, `GOOL_HTTPS=1` y un proxy hacia el proceso local.
+
+## Para agentes de IA
+
+Consulta [AGENTS.md](AGENTS.md).

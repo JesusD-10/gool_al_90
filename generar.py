@@ -1,0 +1,939 @@
+"""Genera catalogo.sqlite: agenda, ligas, equipos, clasificaciones, análisis y modelos.
+
+Uso (desde la carpeta gool-al-90):
+    python generar.py                                   # PostgreSQL del .env
+    python generar.py --respaldo ../sportsdata.dump     # copia pg_dump
+
+Regla central: las características, la forma, el H2H, la clasificación y las noticias de un partido
+se calculan solo con información anterior a su fecha. Los parámetros de los modelos se ajustan con
+partidos anteriores a la fecha del primer partido del catálogo.
+"""
+import argparse
+import hashlib
+import json
+import math
+import re
+import sqlite3
+import time
+import unicodedata
+from bisect import bisect_left
+from collections import Counter, defaultdict, deque
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import numpy as np
+
+import modelos as M
+from conexion import Archivo, Postgres
+
+ROOT = Path(__file__).resolve().parent
+LIMA = timezone(timedelta(hours=-5))
+INICIO_ENTRENO = "2010-07-01"
+INICIO_APILADO = "2025-07-01"
+MODELO_OPERATIVO = "logistic-f0-f1-calibrated"
+LOCALIA_ELO = 65.0
+ALFA = 0.08          # memoria de las medias móviles exponenciales por equipo
+ALFA_STATS = 0.12
+BETA_LIGA = 0.01     # memoria de la media de goles de cada liga
+MIN_PARTIDOS = 8     # partidos previos mínimos para entrenar con un encuentro
+STATS = ("shots", "sot", "corners", "cards", "fouls", "poss", "xg")
+LOGOS = ("api-football-existing-team-mapping", "espn-existing-team-mapping", None, "",
+         "Futbolperuano.com", "FootyStats", "APWin", "national-country-flag-not-federation-crest")
+PROVEEDORES = {"api-football": ("api-football",), "football-data.org": ("football-data-org", "football-data-api"),
+               "sportmonks": ("sportmonks", "sportmonks-api")}
+VACIAS = {"fc", "cf", "sc", "ac", "afc", "cd", "club", "the", "sd", "ud", "rc", "ca", "de", "del", "la", "el",
+          "fk", "sk", "bk", "ss", "as", "us", "calcio", "sv", "cp", "ec", "se", "cr", "and", "y", "esporte"}
+ESTADOS = {"finished": "Finalizado", "scheduled": "Programado", "postponed": "Aplazado",
+           "cancelled": "Cancelado", "in_progress": "En juego", "pending": "Resultado pendiente"}
+
+
+def log(msg):
+    print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def _int(v):
+    return int(float(v)) if v not in (None, "") else None
+
+
+def _float(v):
+    return float(v) if v not in (None, "") else None
+
+
+def _json(v):
+    return json.loads(v) if isinstance(v, str) else v
+
+
+def _instante(v):
+    if not v:
+        return None
+    t = datetime.fromisoformat(v.replace("Z", "+00:00"))
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+
+
+def clave_nombre(texto):
+    t = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode().lower()
+    tokens = re.sub(r"[^a-z0-9 ]+", " ", t).split()
+    return " ".join(x for x in tokens if x not in VACIAS) or " ".join(tokens)
+
+
+def _dias(a, b):
+    return (date.fromisoformat(b) - date.fromisoformat(a)).days
+
+
+# ---------------------------------------------------------------- carga
+
+def cargar(fuente):
+    d = {}
+    F = fuente.filas
+    log("Leyendo países, competiciones, temporadas y equipos")
+    paises = {int(f["id"]): f["name"] for f in F("countries", "football_history", ["id", "name"])}
+    d["comps"] = {int(f["id"]): {"nombre": f["name"], "pais": paises.get(_int(f["country_id"])), "tipo": f["kind"]}
+                  for f in F("competitions", "football_history", ["id", "name", "country_id", "kind"])}
+    d["temporadas"] = {int(f["id"]): {"comp": int(f["competition_id"]), "etiqueta": f["label"]}
+                       for f in F("seasons", "football_history", ["id", "competition_id", "label"])}
+    d["equipos"] = {int(f["id"]): {"nombre": f["name"], "pais": paises.get(_int(f["country_id"])),
+                                   "ciudad": f["city"], "fundado": _int(f["founded_year"]),
+                                   "estadio": _int(f["venue_id"])}
+                    for f in F("teams", "football_history", ["id", "name", "country_id", "city", "founded_year", "venue_id"])}
+    d["estadios"] = {int(f["id"]): {"nombre": f["name"], "ciudad": f["city"], "capacidad": _int(f["capacity"])}
+                     for f in F("venues", "football_history", ["id", "name", "city", "capacity"])}
+    logos = {}
+    for f in F("team_logos", "football_history", ["team_id", "url", "provider"]):
+        orden = LOGOS.index(f["provider"]) if f["provider"] in LOGOS else len(LOGOS)
+        t = int(f["team_id"])
+        if f["url"] and (t not in logos or orden < logos[t][0]):
+            logos[t] = (orden, f["url"])
+    d["logos"] = {t: u for t, (_, u) in logos.items()}
+    d["alias"] = defaultdict(set)
+    for f in F("team_aliases", "football_history", ["team_id", "alias"]):
+        # Los alias llevan prefijos como "ITA:" o "DEU::club::" antes del nombre.
+        d["alias"][clave_nombre((f["alias"] or "").rsplit(":", 1)[-1])].add(int(f["team_id"]))
+    for t, e in d["equipos"].items():
+        d["alias"][clave_nombre(e["nombre"])].add(t)
+    fuentes = {f["slug"]: int(f["id"]) for f in F("sources", "football_history", ["id", "slug"])}
+    utiles = {fuentes[s] for slugs in PROVEEDORES.values() for s in slugs if s in fuentes}
+    d["slug_fuente"] = fuentes
+    d["mapeo"] = {(int(f["source_id"]), f["external_id"]): int(f["internal_id"])
+                  for f in F("mappings", "football_history", ["entity_type", "source_id", "external_id", "internal_id"])
+                  if f["entity_type"] == "team" and _int(f["source_id"]) in utiles and f["internal_id"]}
+
+    log("Leyendo partidos históricos")
+    partidos = []
+    for f in F("matches", "football_history", ["id", "season_id", "home_team_id", "away_team_id", "match_date",
+                                                "kickoff_utc", "date_precision", "status", "round", "group_name",
+                                                "venue_id", "neutral_venue", "home_score_ft", "away_score_ft",
+                                                "home_score_ht", "away_score_ht"]):
+        if f["date_precision"] not in ("day", "datetime") or not f["match_date"]:
+            continue
+        if not f["home_team_id"] or not f["away_team_id"]:
+            continue
+        gl, gv = _int(f["home_score_ft"]), _int(f["away_score_ft"])
+        terminado = f["status"] == "finished" and gl is not None and gv is not None
+        if not terminado and f["status"] != "scheduled":
+            continue
+        temporada = _int(f["season_id"])
+        partidos.append({"id": int(f["id"]), "temporada": temporada,
+                         "comp": d["temporadas"].get(temporada, {}).get("comp"),
+                         "local": int(f["home_team_id"]), "visita": int(f["away_team_id"]),
+                         "fecha": f["match_date"][:10], "kickoff": f["kickoff_utc"], "terminado": terminado,
+                         "gl": gl, "gv": gv, "htl": _int(f["home_score_ht"]), "htv": _int(f["away_score_ht"]),
+                         "ronda": f["round"], "grupo": f["group_name"], "estadio": _int(f["venue_id"]),
+                         "neutral": f["neutral_venue"] in ("1", "t", "true")})
+    partidos.sort(key=lambda m: (m["fecha"], m["id"]))
+    d["partidos"] = partidos
+    d["por_id"] = {m["id"]: m for m in partidos}
+
+    log("Leyendo estadísticas de equipo por partido")
+    stats = {}
+    columnas = ["match_id", "team_id", "stats_scope", "possession_pct", "shots_total", "shots_on_target", "corners",
+                "fouls", "yellow_cards", "red_cards", "xg"]
+    for f in F("team_match_stats", "football_history", columnas):
+        clave = (int(f["match_id"]), int(f["team_id"]))
+        amarillas, rojas = _int(f["yellow_cards"]), _int(f["red_cards"])
+        fila = {"shots": _int(f["shots_total"]), "sot": _int(f["shots_on_target"]), "corners": _int(f["corners"]),
+                "fouls": _int(f["fouls"]), "poss": _float(f["possession_pct"]), "xg": _float(f["xg"]),
+                "cards": None if amarillas is None and rojas is None else (amarillas or 0) + (rojas or 0)}
+        llenos = sum(v is not None for v in fila.values()) + (f["stats_scope"] == "regulation")
+        if clave not in stats or llenos > stats[clave][0]:
+            stats[clave] = (llenos, fila)
+    d["stats"] = {k: v for k, (_, v) in stats.items()}
+
+    log("Leyendo clasificaciones oficiales y noticias")
+    d["oficial"] = defaultdict(list)
+    for f in F("standings", "football_history", ["season_id", "team_id", "group_name", "snapshot_date", "position",
+                                                  "played", "won", "drawn", "lost", "goals_for", "goals_against",
+                                                  "goal_difference", "points"]):
+        if f["snapshot_date"] and f["season_id"] and f["team_id"]:
+            d["oficial"][int(f["season_id"])].append(f)
+    d["noticias"] = defaultdict(list)
+    for f in F("team_news", "football_history", ["team_id", "title", "url", "published_at", "source"]):
+        if f["team_id"] and f["published_at"]:
+            d["noticias"][int(f["team_id"])].append(
+                {"title": f["title"], "url": f["url"], "publishedAt": f["published_at"], "source": f["source"]})
+
+    log("Leyendo agenda operativa, predicciones y cuotas")
+    d["agenda"] = list(F("operational_fixtures", "public", [
+        "match_id", "match_date", "status", "venue", "round", "kickoff_utc", "home_score_ft", "away_score_ft",
+        "home_score_ht", "away_score_ht", "home_team", "away_team", "competition"]))
+    ids = {f["match_id"] for f in d["agenda"]}
+    d["pred_operativa"] = [f for f in F("operational_prediction_snapshots", "public", [
+        "snapshot_id", "canonical_match_id", "model_id", "model_version", "origin", "recorded_at", "generated_at",
+        "feature_as_of", "kickoff_utc", "p_home", "p_draw", "p_away"]) if f["canonical_match_id"] in ids]
+    d["cuotas"] = [f for f in F("operational_odds_snapshots", "public", [
+        "canonical_match_id", "bookmaker_slug", "market_type", "observed_at", "is_prematch", "is_complete",
+        "odds_home", "odds_draw", "odds_away", "normalized_home", "normalized_draw", "normalized_away"])
+                   if f["canonical_match_id"] in ids and f["market_type"] == "1X2"]
+    return d
+
+
+# ---------------------------------------------------------------- motor de características
+
+class Motor:
+    """Recorre el histórico en orden y mantiene el estado de cada equipo antes de cada fecha."""
+
+    def __init__(self):
+        self.eq = {}
+        self.lg = {}
+
+    def _liga(self, c):
+        return self.lg.setdefault(c, {"h": 1.45, "a": 1.15})
+
+    def _eq(self, t, liga):
+        if t not in self.eq:
+            media = (liga["h"] + liga["a"]) / 2
+            self.eq[t] = {"elo": 1500.0, "n": 0, "gf": media, "ga": media, "ult": deque(maxlen=5),
+                          "fecha": None, "st": {}, "stn": 0}
+        return self.eq[t]
+
+    def caracteristicas(self, h, a, comp, fecha, neutral=False):
+        lg = self._liga(comp)
+        eh, ea = self._eq(h, lg), self._eq(a, lg)
+        media = (lg["h"] + lg["a"]) / 2
+
+        def fuerza(valor, n):
+            return (n * valor / media + 3) / (n + 3)
+
+        lam_h = lg["h"] * fuerza(eh["gf"], eh["n"]) * fuerza(ea["ga"], ea["n"])
+        lam_a = lg["a"] * fuerza(ea["gf"], ea["n"]) * fuerza(eh["ga"], eh["n"])
+        if neutral:
+            lam_h = lam_a = (lam_h + lam_a) / 2
+        f = {"elo_h": eh["elo"], "elo_a": ea["elo"],
+             "elo_d": eh["elo"] - ea["elo"] + (0 if neutral else LOCALIA_ELO),
+             "lam_h": min(max(lam_h, 0.15), 5.0), "lam_a": min(max(lam_a, 0.15), 5.0),
+             "pts_h": np.mean([p for p, _ in eh["ult"]]) if eh["ult"] else 1.35,
+             "pts_a": np.mean([p for p, _ in ea["ult"]]) if ea["ult"] else 1.35,
+             "gd_h": np.mean([g for _, g in eh["ult"]]) if eh["ult"] else 0.0,
+             "gd_a": np.mean([g for _, g in ea["ult"]]) if ea["ult"] else 0.0,
+             "rest_h": min(_dias(eh["fecha"], fecha), 21) if eh["fecha"] else 21,
+             "rest_a": min(_dias(ea["fecha"], fecha), 21) if ea["fecha"] else 21,
+             "n_h": eh["n"], "n_a": ea["n"], "stn_h": eh["stn"], "stn_a": ea["stn"]}
+        for k in STATS:
+            for lado, e in (("h", eh), ("a", ea)):
+                par = e["st"].get(k)
+                f[f"{k}_f_{lado}"] = par[0] if par else None
+                f[f"{k}_c_{lado}"] = par[1] if par else None
+        return f
+
+    def actualizar(self, m, stats):
+        lg = self._liga(m["comp"])
+        h, a = self._eq(m["local"], lg), self._eq(m["visita"], lg)
+        gl, gv = m["gl"], m["gv"]
+        esperado = 1 / (1 + 10 ** (-(h["elo"] - a["elo"] + (0 if m["neutral"] else LOCALIA_ELO)) / 400))
+        real = 1.0 if gl > gv else 0.5 if gl == gv else 0.0
+        delta = 20 * (math.log(abs(gl - gv) + 1) + 1) * (real - esperado)
+        h["elo"] += delta
+        a["elo"] -= delta
+        lg["h"] += BETA_LIGA * (gl - lg["h"])
+        lg["a"] += BETA_LIGA * (gv - lg["a"])
+        for e, gf, ga, t, rival in ((h, gl, gv, m["local"], m["visita"]), (a, gv, gl, m["visita"], m["local"])):
+            e["gf"] += ALFA * (gf - e["gf"])
+            e["ga"] += ALFA * (ga - e["ga"])
+            e["n"] += 1
+            e["ult"].append((3 if gf > ga else 1 if gf == ga else 0, gf - ga))
+            e["fecha"] = m["fecha"]
+            propio, ajeno = stats.get((m["id"], t)), stats.get((m["id"], rival))
+            if propio and ajeno:
+                e["stn"] += 1
+                for k in STATS:
+                    if propio[k] is None or ajeno[k] is None:
+                        continue
+                    previo = e["st"].get(k)
+                    e["st"][k] = ((propio[k], ajeno[k]) if previo is None else
+                                  (previo[0] + ALFA_STATS * (propio[k] - previo[0]),
+                                   previo[1] + ALFA_STATS * (ajeno[k] - previo[1])))
+
+
+VECTOR = ["elo_d", "elo_h", "elo_a", "lam_h", "lam_a", "pts_h", "pts_a", "gd_h", "gd_a", "rest_h", "rest_a",
+          "shots_f_h", "shots_c_h", "shots_f_a", "shots_c_a", "sot_f_h", "sot_c_h", "sot_f_a", "sot_c_a",
+          "corners_f_h", "corners_c_a", "corners_f_a", "corners_c_h"]
+
+
+def vector(f, medias):
+    return [f[k] if f.get(k) is not None else medias[k] for k in VECTOR]
+
+
+# ---------------------------------------------------------------- agenda
+
+def resolver_agenda(d, fecha_corte):
+    indice_pares = defaultdict(list)
+    por_equipo = defaultdict(list)
+    for m in d["partidos"]:
+        indice_pares[frozenset((m["local"], m["visita"]))].append(m)
+        por_equipo[m["local"]].append(m)
+        por_equipo[m["visita"]].append(m)
+
+    def resolver(equipo):
+        fuentes = [d["slug_fuente"].get(s) for s in PROVEEDORES.get((equipo.get("provider") or "").lower(), ())]
+        for fuente in fuentes:
+            t = d["mapeo"].get((fuente, str(equipo.get("provider_id"))))
+            if t:
+                return t
+        candidatos = d["alias"].get(clave_nombre(equipo.get("original_name")), set())
+        if len(candidatos) == 1:
+            return next(iter(candidatos))
+        return candidatos or None
+
+    def elegir(candidatos, fecha):
+        """Entre varios homónimos, el que jugó más cerca de la fecha del partido."""
+        if not isinstance(candidatos, set):
+            return candidatos
+        mejor = None
+        for t in candidatos:
+            jugados = por_equipo.get(t, [])
+            if jugados:
+                distancia = min(abs(_dias(m["fecha"], fecha)) for m in jugados[-30:])
+                if mejor is None or distancia < mejor[0]:
+                    mejor = (distancia, t)
+        return mejor[1] if mejor and mejor[0] < 400 else None
+
+    agenda = []
+    enlazados = 0
+    for f in d["agenda"]:
+        inicio = _instante(f["kickoff_utc"])
+        fecha = inicio.astimezone(LIMA).date().isoformat() if inicio else (f["match_date"] or "")[:10]
+        if not fecha:
+            continue
+        local, visita, comp = _json(f["home_team"]), _json(f["away_team"]), _json(f["competition"])
+        h, a = elegir(resolver(local), fecha), elegir(resolver(visita), fecha)
+        e = {"id": f["match_id"], "fecha": fecha, "kickoff": inicio.isoformat() if inicio else None,
+             "liga_op": comp.get("original_name") or "Competición", "local_op": local.get("original_name"),
+             "visita_op": visita.get("original_name"), "estado": f["status"], "gl": _int(f["home_score_ft"]),
+             "gv": _int(f["away_score_ft"]), "htl": _int(f["home_score_ht"]), "htv": _int(f["away_score_ht"]),
+             "ronda": f["round"], "estadio_op": f["venue"], "local": h, "visita": a, "hist": None, "temporada": None}
+        # Enlace con el histórico: mismo par de equipos con una diferencia máxima de dos días.
+        if h and a:
+            opciones = [m for m in indice_pares.get(frozenset((h, a)), []) if abs(_dias(m["fecha"], fecha)) <= 2]
+            if opciones:
+                m = min(opciones, key=lambda m: (m["local"] != h, abs(_dias(m["fecha"], fecha))))
+                e["hist"] = m["id"]
+                enlazados += 1
+        elif h or a:
+            conocido = h or a
+            for m in por_equipo.get(conocido, []):
+                if abs(_dias(m["fecha"], fecha)) <= 1:
+                    e["local"], e["visita"] = m["local"], m["visita"]
+                    e["hist"] = m["id"]
+                    enlazados += 1
+                    break
+        if e["hist"]:
+            m = d["por_id"][e["hist"]]
+            e["temporada"] = m["temporada"]
+            if m["terminado"]:
+                e.update(estado="finished", gl=m["gl"], gv=m["gv"],
+                         htl=m["htl"] if m["htl"] is not None else e["htl"],
+                         htv=m["htv"] if m["htv"] is not None else e["htv"])
+        elif e["local"] and e["visita"]:
+            e["temporada"] = temporada_probable(d, por_equipo, e)
+        if e["estado"] == "scheduled" and fecha < fecha_corte.isoformat():
+            e["estado"] = "pending"
+        agenda.append(e)
+    agenda = fusionar_duplicados(d, agenda)
+    log(f"Agenda: {len(agenda)} partidos, {enlazados} enlaces con el histórico, "
+        f"{sum(1 for e in agenda if e['local'] and e['visita'])} con ambos equipos identificados")
+    return agenda
+
+
+def fusionar_duplicados(d, agenda):
+    """Un mismo partido puede llegar de varios proveedores: se conserva uno y se guardan los demás IDs."""
+    con_prediccion = {f["canonical_match_id"] for f in d["pred_operativa"]}
+    con_cuotas = {f["canonical_match_id"] for f in d["cuotas"]}
+    grupos = defaultdict(list)
+    for e in agenda:
+        clave = (("h", e["hist"]) if e["hist"] else (e["fecha"], e["local"], e["visita"]) if e["local"] and e["visita"]
+                 else e["id"])
+        grupos[clave].append(e)
+    unicos = []
+    for grupo in grupos.values():
+        grupo.sort(key=lambda e: (e["id"] not in con_prediccion, e["id"] not in con_cuotas,
+                                  e["hist"] is None, e["id"].startswith("af-"), e["id"]))
+        principal = grupo[0]
+        principal["alias"] = [e["id"] for e in grupo]
+        for otro in grupo[1:]:
+            for k in ("kickoff", "htl", "htv", "ronda", "estadio_op", "hist", "temporada"):
+                if principal[k] is None and otro[k] is not None:
+                    principal[k] = otro[k]
+            if principal["estado"] != "finished" and otro["estado"] == "finished":
+                principal.update(estado="finished", gl=otro["gl"], gv=otro["gv"])
+        unicos.append(principal)
+    if len(unicos) < len(agenda):
+        log(f"Fusionados {len(agenda) - len(unicos)} partidos duplicados entre proveedores")
+    return unicos
+
+
+def temporada_probable(d, por_equipo, e):
+    def temporadas(t):
+        return Counter(m["temporada"] for m in por_equipo.get(t, []) if m["temporada"]
+                       and -240 <= _dias(e["fecha"], m["fecha"]) <= 90)
+    comunes = temporadas(e["local"]) & temporadas(e["visita"])
+    if not comunes:
+        return None
+    nombre = set(clave_nombre(e["liga_op"]).split())
+
+    def puntaje(s):
+        comp = d["comps"].get(d["temporadas"][s]["comp"], {})
+        return (len(nombre & set(clave_nombre(comp.get("nombre")).split())), comunes[s])
+    return max(comunes, key=puntaje)
+
+
+# ---------------------------------------------------------------- clasificaciones y contexto
+
+class Contexto:
+    def __init__(self, d):
+        self.d = d
+        self.por_temporada = defaultdict(list)
+        self.por_equipo = defaultdict(list)
+        self.por_par = defaultdict(list)
+        for m in d["partidos"]:
+            if m["terminado"]:
+                self.por_temporada[m["temporada"]].append(m)
+                self.por_equipo[m["local"]].append(m)
+                self.por_equipo[m["visita"]].append(m)
+                self.por_par[frozenset((m["local"], m["visita"]))].append(m)
+        self.fechas = {t: [m["fecha"] for m in ms] for t, ms in self.por_equipo.items()}
+        self.tablas = {}
+
+    def nombre(self, t):
+        return self.d["equipos"].get(t, {}).get("nombre", "—")
+
+    def comp_nombre(self, m):
+        return self.d["comps"].get(m["comp"], {}).get("nombre", "")
+
+    def previos(self, t, fecha, n=10):
+        fin = bisect_left(self.fechas.get(t, []), fecha)
+        return list(reversed(self.por_equipo.get(t, [])[max(0, fin - n):fin]))
+
+    def fila_forma(self, m, t):
+        propio = m["gl"] if m["local"] == t else m["gv"]
+        ajeno = m["gv"] if m["local"] == t else m["gl"]
+        return {"date": m["fecha"], "competition": self.comp_nombre(m), "home": self.nombre(m["local"]),
+                "away": self.nombre(m["visita"]), "homeId": m["local"], "awayId": m["visita"],
+                "homeGoals": m["gl"], "awayGoals": m["gv"], "venue": "L" if m["local"] == t else "V",
+                "result": "G" if propio > ajeno else "E" if propio == ajeno else "P"}
+
+    def resumen_stats(self, t, previos):
+        acumulado = defaultdict(list)
+        for m in previos:
+            rival = m["visita"] if m["local"] == t else m["local"]
+            gf = m["gl"] if m["local"] == t else m["gv"]
+            gc = m["gv"] if m["local"] == t else m["gl"]
+            acumulado["goalsFor"].append(gf)
+            acumulado["goalsAgainst"].append(gc)
+            acumulado["btts"].append(gf > 0 and gc > 0)
+            acumulado["over25"].append(gf + gc >= 3)
+            acumulado["cleanSheets"].append(gc == 0)
+            propio, ajeno = self.d["stats"].get((m["id"], t)), self.d["stats"].get((m["id"], rival))
+            for k in STATS:
+                if propio and propio[k] is not None:
+                    acumulado[k + "For"].append(propio[k])
+                if ajeno and ajeno[k] is not None and k != "poss":
+                    acumulado[k + "Against"].append(ajeno[k])
+        return {"n": len(previos), **{k: round(float(np.mean(v)), 2) for k, v in acumulado.items() if v}}
+
+    def h2h(self, h, a, fecha, n=10):
+        ms = [m for m in self.por_par.get(frozenset((h, a)), []) if m["fecha"] < fecha][-n:]
+        filas = [self.fila_forma(m, h) for m in reversed(ms)]
+        return {"matches": filas, "homeWins": sum(f["result"] == "G" for f in filas),
+                "draws": sum(f["result"] == "E" for f in filas), "awayWins": sum(f["result"] == "P" for f in filas),
+                "avgGoals": round(float(np.mean([f["homeGoals"] + f["awayGoals"] for f in filas])), 2) if filas else None,
+                "btts": sum(f["homeGoals"] > 0 and f["awayGoals"] > 0 for f in filas),
+                "over25": sum(f["homeGoals"] + f["awayGoals"] >= 3 for f in filas)}
+
+    def tabla(self, temporada, fecha):
+        """Clasificación antes de `fecha`: calculada con los resultados en ligas y oficial en copas."""
+        if not temporada:
+            return None
+        clave = (temporada, fecha)
+        if clave in self.tablas:
+            return self.tablas[clave]
+        comp = self.d["comps"].get(self.d["temporadas"].get(temporada, {}).get("comp"), {})
+        filas = None
+        if comp.get("tipo") == "league":
+            grupos = defaultdict(lambda: defaultdict(lambda: dict(pj=0, g=0, e=0, p=0, gf=0, gc=0, pts=0)))
+            forma = defaultdict(list)
+            for m in self.por_temporada.get(temporada, []):
+                if m["fecha"] >= fecha:
+                    break
+                grupo = m["grupo"] or ""
+                for t, gf, gc in ((m["local"], m["gl"], m["gv"]), (m["visita"], m["gv"], m["gl"])):
+                    r = grupos[grupo][t]
+                    r["pj"] += 1
+                    r["gf"] += gf
+                    r["gc"] += gc
+                    clave_r = "g" if gf > gc else "e" if gf == gc else "p"
+                    r[clave_r] += 1
+                    r["pts"] += {"g": 3, "e": 1, "p": 0}[clave_r]
+                    forma[t].append(clave_r.upper())
+            if grupos:
+                filas = []
+                for grupo, equipos in grupos.items():
+                    orden = sorted(equipos.items(), key=lambda kv: (-kv[1]["pts"], -(kv[1]["gf"] - kv[1]["gc"]),
+                                                                     -kv[1]["gf"], self.nombre(kv[0])))
+                    for pos, (t, r) in enumerate(orden, 1):
+                        filas.append({"group": grupo, "position": pos, "teamId": t, "team": self.nombre(t),
+                                      "played": r["pj"], "won": r["g"], "drawn": r["e"], "lost": r["p"],
+                                      "goalsFor": r["gf"], "goalsAgainst": r["gc"], "goalDiff": r["gf"] - r["gc"],
+                                      "points": r["pts"], "form": "".join(forma[t][-5:])})
+        else:
+            fotos = [f for f in self.d["oficial"].get(temporada, []) if f["snapshot_date"][:10] < fecha]
+            if fotos:
+                ultima = max(f["snapshot_date"] for f in fotos)
+                filas = sorted(({"group": f["group_name"] or "", "position": _int(f["position"]),
+                                 "teamId": int(f["team_id"]), "team": self.nombre(int(f["team_id"])),
+                                 "played": _int(f["played"]), "won": _int(f["won"]), "drawn": _int(f["drawn"]),
+                                 "lost": _int(f["lost"]), "goalsFor": _int(f["goals_for"]),
+                                 "goalsAgainst": _int(f["goals_against"]), "goalDiff": _int(f["goal_difference"]),
+                                 "points": _int(_float(f["points"])), "form": ""}
+                                for f in fotos if f["snapshot_date"] == ultima),
+                               key=lambda r: (r["group"], r["position"] or 99))
+        self.tablas[clave] = filas
+        return filas
+
+
+# ---------------------------------------------------------------- mercado y modelo operativo
+
+def mercado_y_operativo(d, agenda):
+    principal = {a: e["id"] for e in agenda for a in e["alias"]}
+    inicio = {a: _instante(e["kickoff"]) for e in agenda for a in e["alias"]}
+    ultimas = {}
+    for f in d["cuotas"]:
+        k = inicio.get(f["canonical_match_id"])
+        visto = _instante(f["observed_at"])
+        if not k or not visto or visto >= k or f["is_complete"] not in ("t", "true", "True", True):
+            continue
+        clave = (principal[f["canonical_match_id"]], f["bookmaker_slug"])
+        if clave not in ultimas or visto > ultimas[clave][0]:
+            ultimas[clave] = (visto, f)
+    mercado = defaultdict(list)
+    for (partido, _), (visto, f) in ultimas.items():
+        try:
+            cuotas = [float(f[c]) for c in ("odds_home", "odds_draw", "odds_away")]
+            normal = [float(f[c]) for c in ("normalized_home", "normalized_draw", "normalized_away")]
+        except (TypeError, ValueError):
+            continue
+        if min(cuotas) > 1 and math.isclose(sum(normal), 1, abs_tol=0.01):
+            mercado[partido].append((cuotas, normal, visto))
+    resumen = {}
+    for partido, filas in mercado.items():
+        resumen[partido] = {"probs": [float(np.mean([n[i] for _, n, _ in filas])) for i in range(3)],
+                            "best": [max(c[i] for c, _, _ in filas) for i in range(3)],
+                            "bookmakers": len(filas), "asOf": max(v for _, _, v in filas).isoformat()}
+    operativo = {}
+    for f in d["pred_operativa"]:
+        if f["model_id"] != MODELO_OPERATIVO or f["origin"] != "LIVE_OPERATIONAL":
+            continue
+        k = inicio.get(f["canonical_match_id"])
+        fechas = [_instante(f[c]) for c in ("recorded_at", "generated_at", "feature_as_of")]
+        if not k or not all(fechas) or max(fechas) >= k:
+            continue
+        probs = [float(f[c]) for c in ("p_home", "p_draw", "p_away")]
+        if not math.isclose(sum(probs), 1, abs_tol=1e-4):
+            continue
+        id_principal = principal[f["canonical_match_id"]]
+        previo = operativo.get(id_principal)
+        if not previo or fechas[1] > previo["asOf"]:
+            operativo[id_principal] = {"probs": probs, "asOf": fechas[1], "version": f["model_version"]}
+    return resumen, operativo
+
+
+# ---------------------------------------------------------------- análisis
+
+NOMBRES_MODELOS = {
+    "elo": ("Elo", "Valoración Elo de cada equipo con ventaja de localía, convertida a 1X2 con una logística."),
+    "poisson": ("Poisson", "Goles esperados por ataque y defensa (medias móviles) con distribución de Poisson."),
+    "dixonColes": ("Dixon-Coles", "Poisson con la corrección de Dixon-Coles para marcadores bajos (0-0, 1-0, 0-1, 1-1)."),
+    "logistic": ("Regresión logística", "Logística multinomial con Elo, forma, goles, remates, córners y descanso."),
+    "bayes": ("Bayes ingenuo", "Clasificador bayesiano gaussiano sobre las mismas características."),
+    "neural": ("Red neuronal (final)", "Perceptrón multicapa que combina las salidas de todos los modelos anteriores."),
+    "market": ("Mercado", "Probabilidades implícitas de las casas de apuestas, sin margen, antes del inicio."),
+    "operational": ("Modelo operativo", "Predicción archivada por SportsData (logística calibrada) antes del inicio."),
+}
+
+
+def pct(p):
+    return f"{p * 100:.0f} %".replace(".", ",")
+
+
+def num(x, dec=1):
+    return f"{x:.{dec}f}".replace(".", ",")
+
+
+def elegir_stake(final, goles, mercado, local, visita):
+    opciones = [("Gana " + local, final[0], 0), ("Empate", final[1], 1), ("Gana " + visita, final[2], 2),
+                (f"{local} o empate", final[0] + final[1], None), (f"{visita} o empate", final[1] + final[2], None)]
+    for linea in goles["overUnder"]:
+        if linea["line"] in (1.5, 2.5, 3.5):
+            l = num(linea["line"])
+            opciones += [(f"Más de {l} goles", linea["over"], None), (f"Menos de {l} goles", linea["under"], None)]
+    opciones += [("Ambos anotan: sí", goles["btts"]["yes"], None), ("Ambos anotan: no", goles["btts"]["no"], None)]
+    if mercado:
+        valor = [(final[i] * mercado["best"][i] - 1, i) for i in range(3)]
+        ventaja, i = max(valor)
+        if ventaja >= 0.03 and final[i] >= 0.30:
+            cuota = mercado["best"][i]
+            kelly = ventaja / (cuota - 1)
+            stake = int(min(10, max(1, round(kelly * 0.25 * 100))))
+            return {"market": opciones[i][0], "probability": final[i], "fairOdds": 1 / final[i], "odds": cuota,
+                    "edge": ventaja, "stake": stake, "method": "kelly",
+                    "note": "Cuarto de Kelly sobre la mejor cuota prepartido; 1 unidad = 1 % del banco."}
+    # Sin cuota con valor: la selección más probable que todavía paga al menos 1,25.
+    candidatas = [o for o in opciones if o[1] <= 0.80] or opciones
+    mercado_txt, p, _ = max(candidatas, key=lambda o: o[1])
+    stake = 3 if p >= 0.74 else 2 if p >= 0.64 else 1
+    return {"market": mercado_txt, "probability": p, "fairOdds": 1 / p, "odds": None, "edge": None,
+            "stake": stake, "method": "confianza",
+            "note": "Sin cuota de mercado con valor: stake conservador según la probabilidad del modelo."}
+
+
+def explicar(e, f, final, modelos_p, goles, extra, h2h, forma, tabla_pos, local, visita):
+    factores = []
+    if f:
+        dif = f["elo_d"]
+        favorito = local if dif > 0 else visita
+        factores.append(f"Elo: {local} {f['elo_h']:.0f} frente a {visita} {f['elo_a']:.0f}. Con la localía, "
+                        f"la diferencia es de {abs(dif):.0f} puntos a favor de {favorito}.")
+        factores.append(f"Forma (últimos 5): {local} suma {num(f['pts_h'], 2)} puntos por partido y "
+                        f"{visita}, {num(f['pts_a'], 2)}.")
+        factores.append(f"Goles esperados (Poisson): {local} {num(f['lam_h'], 2)} y {visita} {num(f['lam_a'], 2)}.")
+        if f.get("sot_f_h") is not None and f.get("sot_c_a") is not None:
+            factores.append(f"Remates al arco: {local} promedia {num(f['sot_f_h'])} y {visita} concede "
+                            f"{num(f['sot_c_a'])} por partido.")
+    if h2h["matches"]:
+        factores.append(f"H2H (últimos {len(h2h['matches'])}): {local} ganó {h2h['homeWins']}, hubo "
+                        f"{h2h['draws']} empates y {visita} ganó {h2h['awayWins']}; "
+                        f"{num(h2h['avgGoals'])} goles por partido.")
+    if tabla_pos:
+        pl, pv = tabla_pos
+        if pl and pv:
+            factores.append(f"Clasificación: {local} es {pl['position']}.º con {pl['points']} puntos y "
+                            f"{visita} {pv['position']}.º con {pv['points']}.")
+    fuertes = [("Gana " + local, final[0]), ("Empate", final[1]), ("Gana " + visita, final[2]),
+               (f"{local} o empate", final[0] + final[1]), (f"{visita} o empate", final[1] + final[2])]
+    fuertes += [(f"Más de {num(x['line'])} goles", x["over"]) for x in goles["overUnder"]]
+    fuertes += [(f"Menos de {num(x['line'])} goles", x["under"]) for x in goles["overUnder"]]
+    fuertes += [("Ambos anotan", goles["btts"]["yes"]), ("No anotan ambos", goles["btts"]["no"])]
+    nombres = {"corners": "córners", "cards": "tarjetas", "shots": "remates", "sot": "remates al arco"}
+    for k, v in extra.items():
+        for x in v["lines"]:
+            fuertes += [(f"Más de {num(x['line'])} {nombres[k]}", x["over"]),
+                        (f"Menos de {num(x['line'])} {nombres[k]}", x["under"])]
+    # Se omiten las líneas casi seguras (> 90 %), que no aportan información para apostar.
+    fuertes = sorted(((t, p) for t, p in fuertes if 0.62 <= p <= 0.90), key=lambda x: -x[1])[:6]
+    favoritos = Counter(int(np.argmax(p)) for p in modelos_p.values())
+    clase, votos = favoritos.most_common(1)[0]
+    etiqueta = (f"victoria de {local}", "empate", f"victoria de {visita}")[clase]
+    if votos == len(modelos_p):
+        consenso = f"Los {votos} modelos coinciden: el resultado más probable es la {etiqueta}."
+    else:
+        consenso = (f"{votos} de {len(modelos_p)} modelos señalan la {etiqueta} como lo más probable; "
+                    "hay discrepancia, por eso conviene prudencia con el stake.")
+    avisos = []
+    if f and min(f["n_h"], f["n_a"]) < MIN_PARTIDOS:
+        avisos.append("Uno de los equipos tiene pocos partidos previos en la base; la estimación es menos estable.")
+    if f and min(f["stn_h"], f["stn_a"]) < 3:
+        avisos.append("No hay suficientes estadísticas de remates, córners o tarjetas para este cruce.")
+    if forma["home"] and forma["away"]:
+        racha_l = "".join(r["result"] for r in forma["home"][:5])
+        racha_v = "".join(r["result"] for r in forma["away"][:5])
+        factores.append(f"Racha reciente: {local} {racha_l} · {visita} {racha_v} (G ganó, E empató, P perdió).")
+    return {"summary": consenso, "factors": factores,
+            "strong": [{"market": t, "probability": p} for t, p in fuertes], "warnings": avisos}
+
+
+# ---------------------------------------------------------------- proceso principal
+
+def generar(fuente, salida, fecha_corte, etiqueta_fuente):
+    t0 = time.time()
+    d = cargar(fuente)
+    agenda = resolver_agenda(d, fecha_corte)
+    corte_modelos = min(e["fecha"] for e in agenda)
+    ctx = Contexto(d)
+
+    log("Calculando características partido a partido (sin información futura)")
+    motor = Motor()
+    eventos = defaultdict(list)
+    for m in d["partidos"]:
+        eventos[m["fecha"]].append(("h", m))
+    enlazados = defaultdict(list)
+    for e in agenda:
+        if e["hist"]:
+            enlazados[e["hist"]].append(e)
+    for e in agenda:
+        if not e["hist"] and e["local"] and e["visita"]:
+            eventos[e["fecha"]].append(("v", e))
+    entreno = []
+    for dia in sorted(eventos):
+        for tipo, x in eventos[dia]:
+            if tipo == "v":
+                comp = d["temporadas"].get(x["temporada"], {}).get("comp") if x["temporada"] else None
+                x["feat"] = motor.caracteristicas(x["local"], x["visita"], comp, dia)
+                continue
+            if x["id"] in enlazados or (x["terminado"] and INICIO_ENTRENO <= dia < corte_modelos):
+                f = motor.caracteristicas(x["local"], x["visita"], x["comp"], dia, x["neutral"])
+                for e in enlazados.get(x["id"], []):
+                    e["feat"] = f
+                if x["terminado"] and dia < corte_modelos and min(f["n_h"], f["n_a"]) >= MIN_PARTIDOS:
+                    entreno.append((dia, f, 0 if x["gl"] > x["gv"] else 1 if x["gl"] == x["gv"] else 2,
+                                    x["gl"], x["gv"]))
+        for tipo, x in eventos[dia]:
+            if tipo == "h" and x["terminado"]:
+                motor.actualizar(x, d["stats"])
+    log(f"Ejemplos de entrenamiento: {len(entreno)} (desde {INICIO_ENTRENO} hasta {corte_modelos})")
+
+    medias = {k: float(np.mean([f[k] for _, f, *_ in entreno if f.get(k) is not None] or [0])) for k in VECTOR}
+    A = [r for r in entreno if r[0] < INICIO_APILADO]
+    B = [r for r in entreno if r[0] >= INICIO_APILADO]
+    XA = np.array([vector(f, medias) for _, f, *_ in A])
+    yA = np.array([r[2] for r in A])
+    log(f"Entrenando modelos base con {len(A)} partidos (hasta {INICIO_APILADO})")
+    rho = M.ajustar_rho([f["lam_h"] for _, f, *_ in A], [f["lam_a"] for _, f, *_ in A],
+                        np.array([r[3] for r in A]), np.array([r[4] for r in A]))
+    elo = M.LogisticaMultinomial(epocas=300).fit(XA[:, :1], yA)
+    logistica = M.LogisticaMultinomial().fit(XA, yA)
+    bayes = M.BayesGaussiano().fit(XA, yA)
+
+    def base(feats):
+        X = np.array([vector(f, medias) for f in feats])
+        poisson = np.array([M.resultado_desde_matriz(M.matriz_marcadores(f["lam_h"], f["lam_a"])) for f in feats])
+        dc = np.array([M.resultado_desde_matriz(M.matriz_marcadores(f["lam_h"], f["lam_a"], rho)) for f in feats])
+        salida_base = {"elo": elo.predict_proba(X[:, :1]), "poisson": poisson, "dixonColes": dc,
+                       "logistic": logistica.predict_proba(X), "bayes": bayes.predict_proba(X)}
+        apilado = np.hstack([salida_base[k] for k in ("elo", "poisson", "dixonColes", "logistic", "bayes")]
+                            + [X[:, [0, 3, 4, 5, 6]]])
+        return salida_base, apilado
+
+    log(f"Entrenando la red neuronal de apilamiento con {len(B)} partidos ({INICIO_APILADO} a {corte_modelos})")
+    yB = np.array([r[2] for r in B])
+    baseB, ZB = base([f for _, f, *_ in B])
+    corte = int(len(B) * 0.8)
+    red_eval = M.RedNeuronal().fit(ZB[:corte], yB[:corte])
+    evaluacion = {k: M.metricas(v[corte:], yB[corte:]) for k, v in baseB.items()}
+    evaluacion["neural"] = M.metricas(red_eval.predict_proba(ZB[corte:]), yB[corte:])
+    # Modelo final con todo el tramo de apilamiento y el número de épocas elegido por la validación.
+    red = M.RedNeuronal(epocas=red_eval.mejor_epoca).fit(ZB, yB, validacion=0)
+    log(f"Red neuronal: {red_eval.mejor_epoca} épocas elegidas por parada temprana")
+    periodo_eval = (B[corte][0], B[-1][0])
+
+    log("Analizando los partidos del catálogo")
+    mercado, operativo = mercado_y_operativo(d, agenda)
+    con_feat = [e for e in agenda if e.get("feat")]
+    base_cat, Zcat = base([e["feat"] for e in con_feat]) if con_feat else ({}, None)
+    nn_cat = red.predict_proba(Zcat) if con_feat else None
+    vivo = defaultdict(lambda: ([], []))
+    for i, e in enumerate(con_feat):
+        e["modelos"] = {k: v[i].tolist() for k, v in base_cat.items()}
+        e["modelos"]["neural"] = nn_cat[i].tolist()
+        if e["id"] in mercado:
+            e["modelos"]["market"] = mercado[e["id"]]["probs"]
+        if e["id"] in operativo:
+            e["modelos"]["operational"] = operativo[e["id"]]["probs"]
+        if e["estado"] == "finished" and e["gl"] is not None and e["gv"] is not None:
+            y = 0 if e["gl"] > e["gv"] else 1 if e["gl"] == e["gv"] else 2
+            for k, p in e["modelos"].items():
+                vivo[k][0].append(p)
+                vivo[k][1].append(y)
+    en_vivo = {k: M.metricas(np.array(p), np.array(y)) for k, (p, y) in vivo.items()}
+
+    log("Escribiendo el catálogo")
+    tmp = salida.with_suffix(".tmp")
+    tmp.unlink(missing_ok=True)
+    db = sqlite3.connect(tmp)
+    db.executescript("""
+    CREATE TABLE meta(clave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+    CREATE TABLE ligas(id INTEGER PRIMARY KEY, nombre TEXT, pais TEXT, tipo TEXT, temporada_id INTEGER,
+                       temporada TEXT, partidos INTEGER, datos TEXT);
+    CREATE TABLE equipos(id INTEGER PRIMARY KEY, nombre TEXT, pais TEXT, logo TEXT, liga_id INTEGER, datos TEXT);
+    CREATE TABLE partidos(id TEXT PRIMARY KEY, fecha TEXT, kickoff TEXT, liga_id INTEGER, liga TEXT, pais TEXT,
+                          local_id INTEGER, visita_id INTEGER, local TEXT, visita TEXT, local_logo TEXT,
+                          visita_logo TEXT, goles_local INTEGER, goles_visita INTEGER, estado TEXT,
+                          resumen TEXT, detalle TEXT);
+    CREATE INDEX partidos_fecha ON partidos(fecha, liga, kickoff);
+    CREATE INDEX partidos_liga ON partidos(liga_id, fecha);
+    CREATE INDEX partidos_local ON partidos(local_id, fecha);
+    CREATE INDEX partidos_visita ON partidos(visita_id, fecha);
+    CREATE TABLE clasificacion(temporada_id INTEGER, fecha TEXT, filas TEXT, PRIMARY KEY(temporada_id, fecha));
+    CREATE TABLE alias(id TEXT PRIMARY KEY, partido TEXT NOT NULL);
+    """)
+    db.executemany("INSERT INTO alias VALUES(?,?)", [(a, e["id"]) for e in agenda for a in e["alias"] if a != e["id"]])
+    ligas, equipos = {}, {}
+    escritas = set()
+    for e in agenda:
+        h, a = e["local"], e["visita"]
+        temporada = e["temporada"]
+        comp_id = d["temporadas"].get(temporada, {}).get("comp") if temporada else None
+        comp = d["comps"].get(comp_id, {})
+        local = ctx.nombre(h) if h else e["local_op"]
+        visita = ctx.nombre(a) if a else e["visita_op"]
+        f = e.get("feat")
+        forma = {"home": [ctx.fila_forma(m, h) for m in ctx.previos(h, e["fecha"])] if h else [],
+                 "away": [ctx.fila_forma(m, a) for m in ctx.previos(a, e["fecha"])] if a else []}
+        comparativa = {"home": ctx.resumen_stats(h, ctx.previos(h, e["fecha"])) if h else None,
+                       "away": ctx.resumen_stats(a, ctx.previos(a, e["fecha"])) if a else None}
+        h2h = ctx.h2h(h, a, e["fecha"]) if h and a else {"matches": [], "homeWins": 0, "draws": 0, "awayWins": 0,
+                                                          "avgGoals": None, "btts": 0, "over25": 0}
+        filas_tabla = ctx.tabla(temporada, e["fecha"])
+        if filas_tabla and (temporada, e["fecha"]) not in escritas:
+            db.execute("INSERT INTO clasificacion VALUES(?,?,?)",
+                       (temporada, e["fecha"], json.dumps(filas_tabla, ensure_ascii=False)))
+            escritas.add((temporada, e["fecha"]))
+        posiciones = None
+        if filas_tabla:
+            por_equipo = {r["teamId"]: r for r in filas_tabla}
+            posiciones = (por_equipo.get(h), por_equipo.get(a))
+        inicio = _instante(e["kickoff"])
+        noticias = []
+        for t, lado in ((h, "home"), (a, "away")):
+            for n in sorted(d["noticias"].get(t, []), key=lambda n: n["publishedAt"], reverse=True):
+                publicado = _instante(n["publishedAt"])
+                if inicio and publicado and publicado < inicio:
+                    noticias.append({**n, "team": lado})
+                if sum(x["team"] == lado for x in noticias) >= 5:
+                    break
+        post = None
+        if e["hist"] and e["estado"] == "finished":
+            sh, sa = d["stats"].get((e["hist"], h)), d["stats"].get((e["hist"], a))
+            if sh or sa:
+                post = {"home": sh, "away": sa}
+        analisis = None
+        resumen = {"statusLabel": ESTADOS.get(e["estado"], e["estado"]), "ht": None}
+        if e["htl"] is not None and e["htv"] is not None:
+            resumen["ht"] = f"{e['htl']}-{e['htv']}"
+        if f and e.get("modelos"):
+            final = e["modelos"]["neural"]
+            goles = M.mercados_goles(M.matriz_marcadores(f["lam_h"], f["lam_a"], rho))
+            extra = {}
+            lineas = {"corners": (7.5, 8.5, 9.5, 10.5, 11.5), "cards": (2.5, 3.5, 4.5, 5.5),
+                      "shots": (18.5, 21.5, 24.5, 27.5), "sot": (5.5, 7.5, 9.5)}
+            if min(f["stn_h"], f["stn_a"]) >= 3:
+                for k, ls in lineas.items():
+                    if None in (f[f"{k}_f_h"], f[f"{k}_c_a"], f[f"{k}_f_a"], f[f"{k}_c_h"]):
+                        continue
+                    eh = (f[f"{k}_f_h"] + f[f"{k}_c_a"]) / 2
+                    ea = (f[f"{k}_f_a"] + f[f"{k}_c_h"]) / 2
+                    extra[k] = {"home": round(eh, 2), "away": round(ea, 2), "total": round(eh + ea, 2),
+                                "lines": M.lineas_poisson(eh + ea, ls)}
+            mercado_e = mercado.get(e["id"])
+            stake = elegir_stake(final, goles, mercado_e, local, visita)
+            modelos_txt = {k: v for k, v in e["modelos"].items() if k not in ("market", "operational")}
+            explicacion = explicar(e, f, final, modelos_txt, goles, extra, h2h, forma, posiciones, local, visita)
+            analisis = {
+                "final": dict(zip(M.CLASES, final)),
+                "models": [{"id": k, "name": NOMBRES_MODELOS[k][0], "description": NOMBRES_MODELOS[k][1],
+                            "probs": dict(zip(M.CLASES, p))} for k, p in e["modelos"].items()],
+                "goals": goles, "stats": extra, "expectedGoals": {"home": f["lam_h"], "away": f["lam_a"]},
+                "elo": {"home": round(f["elo_h"]), "away": round(f["elo_a"])},
+                "market": mercado_e, "stake": stake, "explanation": explicacion,
+                "dataUntil": e["fecha"], "agreement": float(np.std([p[int(np.argmax(final))]
+                                                                    for p in modelos_txt.values()]))}
+            resumen.update(final=analisis["final"], pick=stake["market"], stake=stake["stake"],
+                           pickProbability=stake["probability"])
+        detalle = {"round": e["ronda"], "venue": e["estadio_op"], "season": d["temporadas"].get(temporada, {}).get("etiqueta"),
+                   "seasonId": temporada, "form": forma, "comparison": comparativa, "h2h": h2h,
+                   "standings": {"seasonId": temporada, "date": e["fecha"],
+                                 "positions": [posiciones[0], posiciones[1]] if posiciones else None}
+                   if filas_tabla else None,
+                   "news": noticias, "postMatchStats": post, "analysis": analisis}
+        db.execute("INSERT INTO partidos VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+            e["id"], e["fecha"], e["kickoff"], comp_id, comp.get("nombre") or e["liga_op"], comp.get("pais"),
+            h, a, local, visita, d["logos"].get(h), d["logos"].get(a), e["gl"], e["gv"], e["estado"],
+            json.dumps(resumen, ensure_ascii=False), json.dumps(detalle, ensure_ascii=False, allow_nan=False)))
+        if comp_id:
+            ligas.setdefault(comp_id, Counter())[temporada] += 1
+        for t in (h, a):
+            if t:
+                equipos.setdefault(t, comp_id if comp.get("tipo") == "league" else None)
+                if comp.get("tipo") == "league":
+                    equipos[t] = comp_id
+
+    hoy = (fecha_corte + timedelta(days=1)).isoformat()
+    for comp_id, temporadas in ligas.items():
+        temporada = max(temporadas, key=lambda s: (max((m["fecha"] for m in ctx.por_temporada.get(s, [])),
+                                                       default=""), temporadas[s]))
+        comp = d["comps"][comp_id]
+        tabla_actual = ctx.tabla(temporada, hoy)
+        if tabla_actual and (temporada, hoy) not in escritas:
+            db.execute("INSERT INTO clasificacion VALUES(?,?,?)", (temporada, hoy, json.dumps(tabla_actual, ensure_ascii=False)))
+            escritas.add((temporada, hoy))
+        resultados = [ctx.fila_forma(m, m["local"]) for m in reversed(ctx.por_temporada.get(temporada, [])[-30:])]
+        db.execute("INSERT INTO ligas VALUES(?,?,?,?,?,?,?,?)", (
+            comp_id, comp["nombre"], comp["pais"], comp["tipo"], temporada, d["temporadas"][temporada]["etiqueta"],
+            sum(temporadas.values()), json.dumps({"standingsDate": hoy if tabla_actual else None,
+                                                  "results": resultados}, ensure_ascii=False)))
+    for t, comp_id in equipos.items():
+        info = d["equipos"].get(t, {})
+        estadio = d["estadios"].get(info.get("estadio"), {})
+        ultimos = [ctx.fila_forma(m, t) for m in ctx.previos(t, hoy, 15)]
+        db.execute("INSERT INTO equipos VALUES(?,?,?,?,?,?)", (
+            t, info.get("nombre"), info.get("pais"), d["logos"].get(t), comp_id,
+            json.dumps({"city": info.get("ciudad"), "founded": info.get("fundado"), "venue": estadio.get("nombre"),
+                        "capacity": estadio.get("capacidad"), "recent": ultimos,
+                        "summary": ctx.resumen_stats(t, ctx.previos(t, hoy))}, ensure_ascii=False)))
+
+    dias = sorted({e["fecha"] for e in agenda})
+    defecto = next((x for x in dias if x >= fecha_corte.isoformat()), dias[-1])
+    meta = {
+        "updatedAt": fecha_corte.isoformat(), "defaultDate": defecto, "days": dias, "source": etiqueta_fuente,
+        "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "models": {
+            "trainingFrom": INICIO_ENTRENO, "stackingFrom": INICIO_APILADO, "cutoff": corte_modelos,
+            "trainingMatches": len(A), "stackingMatches": len(B), "dixonColesRho": rho,
+            "evaluationPeriod": periodo_eval, "evaluation": evaluacion, "live": en_vivo,
+            "catalog": {"matches": len(agenda), "analysed": len(con_feat),
+                        "withMarket": sum(1 for e in agenda if e["id"] in mercado),
+                        "withOperational": sum(1 for e in agenda if e["id"] in operativo)},
+            "descriptions": {k: {"name": n, "description": t} for k, (n, t) in NOMBRES_MODELOS.items()}}}
+    db.executemany("INSERT INTO meta VALUES(?,?)", [(k, json.dumps(v, ensure_ascii=False)) for k, v in meta.items()])
+    db.commit()
+    db.close()
+    tmp.replace(salida)
+    log(f"Listo: {len(agenda)} partidos ({len(con_feat)} analizados), {len(ligas)} ligas, {len(equipos)} equipos, "
+        f"{salida.stat().st_size / 1e6:.1f} MB en {time.time() - t0:.0f} s")
+    for k, v in evaluacion.items():
+        log(f"  {k:12s} validación: acierto {v['accuracy']:.3f} · log loss {v['logLoss']:.3f} · n={v['n']}")
+    for k, v in en_vivo.items():
+        log(f"  {k:12s} en vivo:     acierto {v['accuracy']:.3f} · log loss {v['logLoss']:.3f} · n={v['n']}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--respaldo", type=Path, help="Copia pg_dump; sin ella se usa PostgreSQL del .env")
+    parser.add_argument("--fecha", type=date.fromisoformat, help="Fecha de corte de los datos, AAAA-MM-DD")
+    parser.add_argument("--salida", type=Path, default=ROOT / "catalogo.sqlite")
+    args = parser.parse_args()
+    if args.respaldo:
+        firma = Path(str(args.respaldo) + ".sha256")
+        if firma.exists():
+            log("Verificando SHA-256 del respaldo")
+            with args.respaldo.open("rb") as archivo:
+                if hashlib.file_digest(archivo, "sha256").hexdigest() != firma.read_text().split()[0].lower():
+                    raise SystemExit("SHA-256 incorrecto: el respaldo está dañado o fue modificado.")
+        fuente, etiqueta = Archivo(args.respaldo), f"Respaldo {args.respaldo.name}"
+        marca = re.search(r"\.(\d{8})[-.]", args.respaldo.name)
+        fecha = args.fecha or (datetime.strptime(marca[1], "%Y%m%d").date() if marca else None)
+        if not fecha:
+            parser.error("Indica --fecha para un respaldo sin fecha en su nombre.")
+    else:
+        fuente, etiqueta = Postgres(), "PostgreSQL"
+        if not fuente.disponible():
+            raise SystemExit("No se pudo conectar a PostgreSQL con el .env. Usa --respaldo RUTA.")
+        fecha = args.fecha or date.today()
+    generar(fuente, args.salida, fecha, etiqueta)

@@ -1,0 +1,100 @@
+# Gool al 90 · Guía para agentes (Codex, Claude Code y otros)
+
+Este archivo es el contexto compartido del proyecto. Léelo antes de cambiar nada y actualízalo cuando cambie algo de lo que describe. Claude Code lo carga desde `CLAUDE.md`.
+
+## Qué es
+
+Gool al 90 es una web de análisis de fútbol para apuestas, con estilo Flashscore/Sofascore: jornada por fecha, ligas, equipos y una ficha de partido con varias pestañas. Las pestañas cubren el resumen, el análisis IA, las probabilidades, el H2H, la forma, las estadísticas, la clasificación y las noticias.
+
+- Tiene cuentas de usuario y una suscripción Pro pagada con Yape (captura del pago y revisión manual).
+- Tiene un canal de Telegram gratuito.
+- Más adelante tendrá apps Android e iOS en Flutter, que consumirán la API `/api/v1`.
+
+- Público: Perú. Idioma de la interfaz: español. Hora de Lima (UTC-5, sin horario de verano).
+- Marca: **Gool al 90**, con suscripción **Gool al 90 Pro**. Dominio elegido: `gool-al-90.online`, que se comprará en Spaceship (ver `../dominio.txt`).
+- Repositorio: https://github.com/JesusD-10/gool_al_90 (rama `main`). La raíz del repositorio es esta carpeta.
+
+## Estructura
+
+| Archivo | Función |
+|---|---|
+| `generar.py` | Lee PostgreSQL (`.env`) o un `pg_dump`, enlaza la agenda con el histórico, calcula características sin información futura, entrena los modelos y escribe `catalogo.sqlite`. |
+| `modelos.py` | Modelos en numpy: logística multinomial, Bayes gaussiano, Poisson, Dixon-Coles, red neuronal (MLP) y métricas. |
+| `catalogo.py` | Lectura del catálogo en modo solo lectura. Lo usan la web y la API. |
+| `nucleo.py` | Cuentas, pagos, sesiones con token, selecciones del analista y reglas Pro. |
+| `app.py` | Web Flask y comandos de administración (`--seleccion`, `--pendientes`, `--aprobar`…). |
+| `api.py` | API JSON v1 para las apps (documentada en `API.md`). |
+| `conexion.py` / `datos.py` | Acceso de solo lectura a PostgreSQL (`psql`) y a un respaldo (`pg_restore`). |
+| `templates/`, `static/estilo.css` | Interfaz: Jinja2 y CSS propio, sin frameworks. |
+| `privado/` | Base de cuentas, comprobantes y clave de sesión. **Nunca se sube a Git.** |
+| `catalogo.sqlite` | Archivo generado (unos 25 MB). **No se sube a Git**: se regenera. |
+
+Fuera del repositorio, en la carpeta superior `analizador/`, están el `.env` con las credenciales, el respaldo `sportsdata_db.AAAAMMDD-completo.dump` con su `.sha256` y `dominio.txt`.
+
+## Cómo se ejecuta
+
+```powershell
+python -m pip install --target .deps -r requirements.txt   # web: Flask, waitress, Pillow
+python -m pip install -r requirements-datos.txt            # generador: numpy
+python generar.py --respaldo ..\sportsdata_db.20261208-completo.dump   # o sin argumentos: PostgreSQL del .env
+python app.py                                              # http://127.0.0.1:8090
+```
+
+## Datos
+
+- La base de origen es `sportsdata_db`, el PostgreSQL 18 del otro proyecto (SportsData AI). Tiene dos esquemas: `football_history` (184.000 partidos desde 2005, `team_match_stats`, `standings`, `team_news`, logos, alias) y `public` (agenda operativa `operational_fixtures`, predicciones archivadas y cuotas `operational_odds_snapshots`).
+- **Solo se lee.** Las conexiones usan `default_transaction_read_only=on`. No escribas en esa base.
+- Un mismo partido puede llegar duplicado desde varios proveedores (football-data.org, API-Football, Sportmonks). `generar.py` los fusiona y guarda los demás IDs en la tabla `alias`; la web redirige los IDs antiguos.
+- La base local puede estar más atrasada que el último respaldo. Usa la fuente más reciente y dilo en el resumen.
+
+## Reglas que no se rompen
+
+1. **Sin fuga de datos.** Todo lo que se muestra o se usa para predecir un partido (forma, H2H, estadísticas, clasificación, noticias, cuotas, Elo) debe ser anterior a su fecha. Los parámetros de los modelos se ajustan con partidos anteriores al primer partido del catálogo.
+2. **Secretos.** Las claves de `.env` (PostgreSQL, API-Football, The Odds API, Sportmonks, football-data, Telegram, OpenAI) se usan solo en el servidor. Nunca se imprimen, se registran en logs ni se suben a Git. Lo mismo vale para `privado/`.
+3. **Identidad visual negra y roja.** Fondo negro `#0a0a0b`, paneles `#141416`, acento rojo `#e10600` o `#ff2b20`, texto claro. Las probabilidades siempre llevan porcentaje y etiqueta, sin depender solo del color.
+4. **Contenido Pro.** Con `GOOL_PRO_PAGO=1`, el análisis de los modelos queda solo para Pro: probabilidades, red neuronal, mercados, stake y explicación. Lo gratuito es la jornada, el H2H, la forma, las estadísticas, la clasificación y las noticias. Sin esa variable, todo es gratuito (fase de lanzamiento). La regla vive en `nucleo.analisis_visible`.
+5. **Honestidad.** Las probabilidades son estimaciones. No prometas aciertos. Se muestran las métricas de validación y las «en vivo» en `/modelos`.
+6. Las API externas de pago (API-Football, The Odds API, Sportmonks) tienen cuota. No las llames en bucle ni sin un presupuesto definido.
+
+## Modelos
+
+Hay seis modelos base:
+- Elo con localía;
+- Poisson por ataque y defensa (medias móviles);
+- Dixon-Coles (rho ajustado por máxima verosimilitud);
+- regresión logística multinomial;
+- Bayes ingenuo gaussiano;
+- red neuronal de apilamiento (MLP 16-8 con parada temprana), que da la probabilidad final 1X2.
+
+Además se muestran, sin entrar en la red, el mercado (cuotas sin margen) y el modelo operativo archivado de SportsData.
+
+Los mercados secundarios se calculan así:
+- marcador exacto, goles y ambos anotan: matriz de Dixon-Coles;
+- remates, remates al arco, córners y tarjetas: Poisson sobre las medias que cada equipo produce y concede.
+
+El stake sale de un cuarto de Kelly cuando hay cuota con ventaja de al menos 3 %. Si no la hay, es un stake de confianza de 1 a 3.
+
+## Cómo trabajamos entre agentes
+
+- Antes de editar, revisa `git status` y `git log -5`. Otro agente pudo dejar cambios.
+- Haz commits pequeños con un mensaje en español que explique qué cambia y por qué. No reescribas la historia de `main`.
+- Si cambias una regla de negocio, hazlo en `nucleo.py` o `catalogo.py` y comprueba la web y la API.
+- Al cambiar `generar.py`, regenera el catálogo y revisa las métricas que imprime.
+- Para probar sin tocar las cuentas reales, usa `GOOL_DATA` con una carpeta temporal.
+- Actualiza este archivo, `README.md` y `API.md` cuando cambien.
+
+## Estado (9 de diciembre de 2026)
+
+**Hecho**
+- Web en negro y rojo con jornada, ligas, equipos, ficha de 8 pestañas y página de modelos.
+- Cuentas y Pro con Yape.
+- API v1 con tokens.
+- Catálogo generado desde el respaldo del 8 de diciembre: 1.577 partidos, 1.521 analizados, 22 ligas y 325 equipos.
+
+**Pendiente**
+- Identificar los 56 partidos cuyos equipos no se enlazan con el histórico (nombres distintos en Brasil, Dinamarca, Países Bajos…).
+- Cuotas de más mercados (goles, córners) para calcular la ventaja más allá del 1X2.
+- Noticias desde una API: hoy hay solo 51 en la base.
+- Actualización automática del catálogo (tarea programada).
+- Alojamiento con HTTPS y el dominio, bot de Telegram, QR real de Yape y precio.
+- Apps Flutter: en pausa hasta terminar la web. Hay un borrador local en `movil/` que no está en Git.

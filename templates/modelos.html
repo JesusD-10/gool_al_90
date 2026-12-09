@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Modelos de predicción{% endblock %}
+{% block main %}
+{% set md = meta.models %}
+<section class="hero" style="padding-bottom:20px"><p class="eyebrow">Metodología</p><h1 style="font-size:2rem">Modelos de predicción</h1>
+<p class="muted" style="max-width:780px;margin-top:8px">Cada partido se analiza con seis modelos propios. Una red neuronal combina sus salidas y da la probabilidad final, de la que sale el stake sugerido. Todos los datos de un partido (forma, H2H, estadísticas, clasificación y noticias) son anteriores a su fecha.</p></section>
+<div class="tabbody">
+<section class="panel pad"><div class="kpis">
+  <div><span>Partidos de entrenamiento</span><strong>{{ '{:,}'.format(md.trainingMatches).replace(',', '.') }}</strong></div>
+  <div><span>Partidos para la red neuronal</span><strong>{{ '{:,}'.format(md.stackingMatches).replace(',', '.') }}</strong></div>
+  <div><span>Partidos analizados</span><strong>{{ md.catalog.analysed }} de {{ md.catalog.matches }}</strong></div>
+  <div><span>Rho de Dixon-Coles</span><strong>{{ md.dixonColesRho|num(3) }}</strong></div>
+</div>
+<p class="muted small" style="margin-top:12px">Modelos base entrenados con partidos del {{ md.trainingFrom|fecha }} al {{ md.stackingFrom|fecha }}. La red neuronal aprende de las salidas de esos modelos entre el {{ md.stackingFrom|fecha }} y el {{ md.cutoff|fecha }}. Ningún parámetro usa partidos del catálogo. Fuente: {{ meta.source }}, corte del {{ meta.updatedAt|dia }}.</p></section>
+
+<section class="panel"><div class="lg">Rendimiento</div>
+<table><thead><tr><th>Modelo</th><th class="n">Validación: acierto</th><th class="n">Validación: log loss</th><th class="n">En vivo: acierto</th><th class="n">En vivo: log loss</th><th class="n">Partidos en vivo</th></tr></thead><tbody>
+{% for k, d in md.descriptions.items() %}{% set v, l = md.evaluation.get(k), md.live.get(k) %}
+<tr class="{{ 'hl' if k == 'neural' }}"><td><b>{{ d.name }}</b><br><span class="muted small">{{ d.description }}</span></td>
+<td class="n">{{ v.accuracy|pct(1) if v else '–' }}</td><td class="n">{{ v.logLoss|num(3) if v else '–' }}</td>
+<td class="n">{{ l.accuracy|pct(1) if l else '–' }}</td><td class="n">{{ l.logLoss|num(3) if l else '–' }}</td><td class="n">{{ l.n if l else '–' }}</td></tr>{% endfor %}
+</tbody></table>
+<p class="muted small pad">Validación: partidos del {{ md.evaluationPeriod[0]|fecha }} al {{ md.evaluationPeriod[1]|fecha }}, que no se usaron para entrenar. En vivo: partidos terminados del catálogo, analizados antes de jugarse. Un log loss más bajo es mejor; el azar puro da 1,099. El mercado solo tiene cuotas para parte de los partidos.</p></section>
+
+<div class="grid2">
+<section class="panel pad"><p class="eyebrow">Mercados</p><ul class="factors small">
+  <li><b>1X2 y doble oportunidad:</b> red neuronal final.</li>
+  <li><b>Marcador exacto, goles totales, ambos anotan y goles por equipo:</b> matriz de Dixon-Coles con los goles esperados de cada equipo.</li>
+  <li><b>Remates, remates al arco, córners y tarjetas:</b> media móvil de lo que cada equipo produce y concede, con distribución de Poisson.</li></ul></section>
+<section class="panel pad"><p class="eyebrow">Stake</p><ul class="factors small">
+  <li>Con cuota prepartido y ventaja de al menos 3 %: un cuarto del criterio de Kelly, de 1 a 10 unidades (1 unidad = 1 % del banco).</li>
+  <li>Sin cuota o sin ventaja: la selección más probable que paga al menos 1,25, con stake conservador de 1 a 3.</li>
+  <li>Las probabilidades son estimaciones. Ningún modelo garantiza resultados.</li></ul></section>
+</div>
+</div>
+{% endblock %}

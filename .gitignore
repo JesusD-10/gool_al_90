@@ -2,3 +2,7 @@
 privado/
 __pycache__/
 *.log
+.claude/
+catalogo.sqlite
+*.tmp
+movil/

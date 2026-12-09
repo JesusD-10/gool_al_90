@@ -2,10 +2,11 @@
 
 La API JSON alimenta las apps Android e iOS. La sirve el mismo proceso que la web (`python app.py`), con el prefijo `/api/v1`. En local la dirección es `http://127.0.0.1:8090/api/v1`.
 
-- Las respuestas son JSON en UTF-8. Las claves usan camelCase en inglés, igual que `partidos.json`.
+- Las respuestas son JSON en UTF-8. Las claves usan camelCase en inglés.
 - Los mensajes de error están en español, listos para mostrarse al usuario, con la forma `{"error": "texto"}`.
 - La API no usa cookies. Para iniciar sesión se envía la cabecera `Authorization: Bearer <token>`.
-- Las fechas van en ISO 8601 y las horas en UTC. Las apps las convierten a la hora de Lima (`America/Lima`).
+- Las fechas van en ISO 8601. `date` es el día en hora de Lima y `kickoff` es la hora de inicio en UTC.
+- Las probabilidades son números entre 0 y 1.
 
 ## Autenticación
 
@@ -21,8 +22,8 @@ La API JSON alimenta las apps Android e iOS. La sirve el mismo proceso que la we
 }
 ```
 
-- Guarda el token en almacenamiento seguro: Keychain en iOS y EncryptedSharedPreferences o Keystore en Android.
-- Al expirar, o tras `POST /logout`, la API responde `401` y la app debe pedir de nuevo el inicio de sesión.
+- Guarda el token en almacenamiento seguro: Keychain en iOS y Keystore en Android.
+- Al expirar, o tras `POST /logout`, la API responde `401`.
 - Las cuentas son las mismas de la web.
 - `/login` admite hasta 10 intentos fallidos cada 15 minutos por IP y correo. Después responde `429`.
 
@@ -30,66 +31,90 @@ La API JSON alimenta las apps Android e iOS. La sirve el mismo proceso que la we
 
 | Método | Ruta | Sesión | Descripción |
 |---|---|---|---|
-| GET | `/estado` | no | Fecha de corte, días con partidos, enlace de Telegram y configuración de pagos. |
-| GET | `/partidos?fecha=AAAA-MM-DD&liga=…&q=…` | no | Partidos del día, por defecto `defaultDate`, con las ligas de ese día. |
-| GET | `/partidos/{id}` | opcional | Ficha con historial, indicadores, probabilidades y selección del analista. |
-| POST | `/registro` | no | JSON `{email, password, firstName, lastName, phone}`. La contraseña debe tener entre 10 y 256 caracteres. Responde `201`, `409` (correo ya registrado) o `422`. |
+| GET | `/estado` | no | Fecha de corte, días con partidos, fuente de datos, `analysisLocked`, Telegram y pagos. |
+| GET | `/partidos?fecha=AAAA-MM-DD&liga=ID&estado=finished\|upcoming&q=texto` | opcional | Partidos de un día con las ligas de ese día. |
+| GET | `/partidos/{id}` | opcional | Ficha completa: forma, H2H, comparativa, clasificación, noticias, estadísticas del partido y análisis. Los IDs duplicados de otros proveedores se resuelven al vigente. |
+| GET | `/ligas` | no | Ligas con partidos en el catálogo. |
+| GET | `/ligas/{id}` | opcional | Clasificación actual, resultados recientes y próximos partidos. |
+| GET | `/equipos/{id}` | opcional | Datos del equipo, posición, promedios, últimos resultados y próximos partidos. |
+| GET | `/modelos` | no | Ventanas de entrenamiento, rho de Dixon-Coles y métricas de validación y en vivo de cada modelo. |
+| POST | `/registro` | no | JSON `{email, password, firstName, lastName, phone}`. Responde `201`, `409` (correo ya registrado) o `422`. |
 | POST | `/login` | no | JSON `{email, password}`. Responde `200`, `401` o `429`. |
-| POST | `/logout` | sí | Revoca el token actual. Responde `204`. |
-| GET | `/cuenta` | sí | Perfil, `pro`, `proUntil` y `lastReceipt` (`pendiente`, `aprobado`, `rechazado` o `null`). |
-| GET | `/yape-qr` | sí | Imagen PNG del QR de Yape. Responde `404` si los pagos no están configurados. |
-| POST | `/comprobante` | sí | Multipart con el campo `captura` (JPG, PNG o WebP de hasta 6 MB). Responde `201`, `409` (ya hay uno pendiente) o `422`. |
+| POST | `/logout` | sí | Revoca el token. Responde `204`. |
+| GET | `/cuenta` | sí | Perfil, `pro`, `proUntil` y `lastReceipt`. |
+| GET | `/yape-qr` | sí | Imagen PNG del QR de Yape. |
+| POST | `/comprobante` | sí | Multipart con el campo `captura` (JPG, PNG o WebP de hasta 6 MB). Responde `201`, `409` o `422`. |
 
-### Contenido Pro
-
-Cuando los pagos están activos (`payments.enabled` en `/estado`), la ficha de partido aplica estas reglas a un usuario sin Pro:
-
-- `prediction` llega como `null` y `predictionLocked` como `true`.
-- Si la selección del analista es Pro, `pick` llega como `null` y `pickLocked` como `true`.
-
-En esos casos, la app debe mostrar la invitación a suscribirse.
-
-### Ejemplo
-
-```powershell
-curl.exe http://127.0.0.1:8090/api/v1/partidos?fecha=2026-12-08
-```
+### Partido en la jornada
 
 ```json
 {
+  "id": "af-1563315",
   "date": "2026-12-08",
-  "count": 33,
-  "leagues": ["UEFA Champions League"],
-  "matches": [{
-    "id": "575413",
-    "date": "2026-12-08",
-    "kickoff": "2026-12-08T17:45:00+00:00",
-    "league": "UEFA Champions League",
-    "home": "Villarreal CF",
-    "away": "Sabah FK",
-    "homeGoals": 4,
-    "awayGoals": 2,
-    "status": "finished",
-    "statusLabel": "Finalizado",
-    "hasPrediction": true
-  }]
+  "kickoff": "2026-12-08T19:45:00+00:00",
+  "leagueId": 13,
+  "league": "Championship",
+  "country": "Inglaterra",
+  "homeId": 1009,
+  "awayId": 1040,
+  "home": "Swansea",
+  "away": "Bolton",
+  "homeLogo": "https://…",
+  "awayLogo": "https://…",
+  "homeGoals": 1,
+  "awayGoals": 2,
+  "status": "finished",
+  "statusLabel": "Finalizado",
+  "halfTime": "0-1",
+  "hasAnalysis": true,
+  "final": {"home": 0.64, "draw": 0.198, "away": 0.162},
+  "pick": "Gana Swansea",
+  "stake": 3,
+  "pickProbability": 0.64
 }
 ```
+
+`status` toma uno de estos valores:
+- `finished`: finalizado;
+- `scheduled`: programado;
+- `pending`: ya debió jugarse, pero no hay resultado en la base;
+- `postponed`: aplazado;
+- `in_progress`: en juego;
+- `cancelled`: cancelado.
+
+### Ficha (`/partidos/{id}`)
+
+Incluye todos los campos de la jornada y además:
+
+- `form.home` y `form.away`: los últimos 10 partidos de cada equipo antes del encuentro. Cada fila tiene `date`, `competition`, `home`, `away`, `homeGoals`, `awayGoals`, `venue` (`L` o `V`) y `result` (`G`, `E` o `P`).
+- `h2h`: `matches` (los últimos 10), `homeWins`, `draws`, `awayWins`, `avgGoals`, `btts` y `over25`.
+- `comparison.home` y `comparison.away`: promedios de los últimos 10 partidos. Incluyen `goalsFor`, `goalsAgainst`, `shotsFor`, `sotFor`, `cornersFor`, `cardsFor`, `possFor` y `xgFor`, más las tasas `btts`, `over25` y `cleanSheets`.
+- `standings`: `date` y `rows` (clasificación antes del partido, con `group`, `position`, `team`, `points`, `form`…).
+- `news`: noticias de los equipos publicadas antes del partido.
+- `postMatchStats`: estadísticas del partido si ya terminó.
+- `analystPick` y `analystPickLocked`: selección manual del analista.
+- `analysis`, o `null` con `analysisLocked: true` si el usuario no es Pro y el cobro está activo:
+  - `final`: probabilidad 1X2 de la red neuronal.
+  - `models`: lista de modelos, cada uno con `id`, `name`, `description` y `probs`. Los IDs son `elo`, `poisson`, `dixonColes`, `logistic`, `bayes`, `neural`, `market` y `operational`.
+  - `goals`: `1x2`, `doubleChance`, `overUnder` (líneas 0,5 a 4,5), `btts`, `homeGoals`, `awayGoals`, `topScores` y `matrix` (marcadores de 6×6).
+  - `stats`: para `shots`, `sot`, `corners` y `cards`, los valores esperados por equipo y `lines` con `over` y `under`.
+  - `stake`: `market`, `probability`, `fairOdds`, `odds`, `edge`, `stake` (de 1 a 10), `method` (`kelly` o `confianza`) y `note`.
+  - `explanation`: `summary`, `factors`, `strong` (mercados entre el 62 % y el 90 %) y `warnings`.
+  - `expectedGoals`, `elo`, `market` y `agreement`.
+
+## Contenido Pro
+
+Con `GOOL_PRO_PAGO=1`, la API trata así a un usuario sin Pro:
+- En la jornada, `final`, `pick` y `stake` llegan como `null`; `hasAnalysis` indica si existe un análisis.
+- En la ficha, `analysis` llega como `null` y `analysisLocked` como `true`.
+
+En esos casos, la app debe mostrar la invitación a suscribirse.
 
 ## Configuración
 
 | Variable | Uso |
 |---|---|
-| `GOOL_CORS` | Orígenes permitidos, separados por comas. Solo hace falta si la app carga la API desde un WebView, por ejemplo con Capacitor (`capacitor://localhost,http://localhost`). Las apps nativas no la necesitan. |
+| `GOOL_CORS` | Orígenes permitidos, separados por comas. Solo hace falta si la app usa un WebView (por ejemplo, `capacitor://localhost`). |
+| `GOOL_CATALOGO` | Ruta de `catalogo.sqlite`, si no está junto a `app.py`. |
 
-Las variables `GOOL_PRO_PAGO`, `GOOL_PRECIO`, `GOOL_TELEGRAM`, `GOOL_DATA` y `GOOL_HTTPS` son las mismas de la web; consulta el README.
-
-En producción, las apps deben llamar a la API por HTTPS. iOS bloquea HTTP por defecto (ATS) y Android desde la versión 9.
-
-## Estructura del código
-
-- `nucleo.py`: la lógica compartida (base de cuentas, catálogo, reglas Pro, pagos y tokens).
-- `app.py`: la web.
-- `api.py`: esta API.
-
-Un cambio en una regla de negocio dentro de `nucleo.py` se aplica a la vez en la web y en las apps.
+En producción, las apps deben llamar a la API por HTTPS.

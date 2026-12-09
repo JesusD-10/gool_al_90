@@ -7,14 +7,12 @@ from collections import defaultdict, deque
 from flask import Blueprint, g, jsonify, request, send_file
 from werkzeug.exceptions import HTTPException
 
-from nucleo import (DATA, TOKEN_DIAS, DatosInvalidos, autenticar, by_id, catalog, cobro_activo,
-                    crear_token, cuenta_por_token, days, dia_por_defecto, es_pro, filtrar,
-                    guardar_captura, indicadores, payment_ready, registrar, revocar_token,
-                    seleccion, telegram, ultimo_pago)
+import catalogo
+from nucleo import (DATA, TOKEN_DIAS, DatosInvalidos, analisis_visible, autenticar, cobro_activo, crear_token,
+                    cuenta_por_token, es_pro, guardar_captura, payment_ready, registrar, revocar_token, seleccion,
+                    telegram, ultimo_pago)
 
 api = Blueprint("api", __name__, url_prefix="/api/v1")
-ESTADOS = {"finished":"Finalizado","scheduled":"Programado","postponed":"Aplazado",
-           "in_progress":"En juego al corte"}
 ORIGENES = {o.strip() for o in os.getenv("GOOL_CORS", "").split(",") if o.strip()}
 INTENTOS, VENTANA = 10, 15 * 60
 fallos = defaultdict(deque)
@@ -34,6 +32,18 @@ def autenticacion():
     token = token_de_cabecera()
     g.user = cuenta_por_token(g.db, token) if token else None
     g.pro = es_pro(g.user)
+    g.visible = analisis_visible(g.pro)
+
+
+def cat():
+    if "cat" not in g:
+        g.cat = catalogo.conectar()
+    return g.cat
+
+
+@api.errorhandler(catalogo.SinCatalogo)
+def sin_catalogo(e):
+    return error(503, "El catálogo de partidos no está disponible.")
 
 
 @api.after_request
@@ -64,13 +74,6 @@ def requiere_cuenta():
         return error(401, "Inicia sesión para continuar.")
 
 
-def resumen(m):
-    return {k: m.get(k) for k in ("id","date","kickoff","league","home","away",
-                                  "homeGoals","awayGoals","status")} | {
-        "statusLabel": ESTADOS.get(m.get("status"), m.get("status")),
-        "hasPrediction": bool(m.get("prediction"))}
-
-
 def cuenta_json(user):
     last = ultimo_pago(g.db, user)
     return {"id": user["id"], "email": user["correo"], "firstName": user["nombre"],
@@ -97,8 +100,10 @@ def texto(data, key):
 
 @api.get("/estado")
 def estado():
-    return jsonify(updatedAt=catalog.get("updatedAt"), defaultDate=dia_por_defecto(), days=days,
-                   timezone="America/Lima", telegram=telegram() or None,
+    meta = catalogo.meta()
+    return jsonify(updatedAt=meta.get("updatedAt"), defaultDate=catalogo.dia_por_defecto(), days=catalogo.dias(),
+                   source=meta.get("source"), timezone="America/Lima", telegram=telegram() or None,
+                   analysisLocked=not g.visible,
                    payments={"enabled": cobro_activo(), "ready": payment_ready(),
                              "price": os.getenv("GOOL_PRECIO") or None, "currency": "PEN",
                              "periodDays": 30})
@@ -106,28 +111,48 @@ def estado():
 
 @api.get("/partidos")
 def partidos():
-    day = request.args.get("fecha", dia_por_defecto())
-    league = request.args.get("liga", "")
-    shown, leagues = filtrar(day, league, request.args.get("q", ""))
-    return jsonify(date=day, leagues=leagues, count=len(shown), matches=[resumen(m) for m in shown])
+    datos = catalogo.jornada(cat(), request.args.get("fecha", catalogo.dia_por_defecto()),
+                             request.args.get("liga") or None, request.args.get("estado") or None,
+                             request.args.get("q", ""), g.visible)
+    return jsonify(date=datos["date"], leagues=datos["leagues"], count=len(datos["matches"]),
+                   matches=datos["matches"])
 
 
 @api.get("/partidos/<match_id>")
 def partido(match_id):
-    m = by_id.get(match_id)
+    m = catalogo.partido(cat(), match_id, g.visible)
+    if not m:
+        vigente = catalogo.principal(cat(), match_id)
+        m = catalogo.partido(cat(), vigente, g.visible) if vigente else None
     if not m:
         return error(404, "Partido no encontrado.")
-    histories, indicators = indicadores(m)
-    pick, pick_locked = seleccion(g.db, match_id, g.pro)
-    prediction_locked = cobro_activo() and not g.pro
-    return jsonify(resumen(m) | {
-        "prediction": None if prediction_locked else m.get("prediction"),
-        "predictionLocked": prediction_locked,
-        "homeHistory": histories[0], "awayHistory": histories[1],
-        "indicators": {"home": indicators[0], "away": indicators[1]},
-        "pick": None if not pick else {"market": pick["mercado"], "stake": pick["stake"],
-                                       "reason": pick["motivo"], "pro": bool(pick["pro"])},
-        "pickLocked": pick_locked})
+    pick, pick_locked = seleccion(g.db, m["id"], g.pro)
+    m["analystPick"] = None if not pick else {"market": pick["mercado"], "stake": pick["stake"],
+                                              "reason": pick["motivo"], "pro": bool(pick["pro"])}
+    m["analystPickLocked"] = pick_locked
+    return jsonify(m)
+
+
+@api.get("/ligas")
+def ligas():
+    return jsonify(leagues=catalogo.ligas(cat()))
+
+
+@api.get("/ligas/<int:liga_id>")
+def liga(liga_id):
+    datos = catalogo.liga(cat(), liga_id, g.visible)
+    return jsonify(datos) if datos else error(404, "Liga no encontrada.")
+
+
+@api.get("/equipos/<int:equipo_id>")
+def equipo(equipo_id):
+    datos = catalogo.equipo(cat(), equipo_id, g.visible)
+    return jsonify(datos) if datos else error(404, "Equipo no encontrado.")
+
+
+@api.get("/modelos")
+def modelos():
+    return jsonify(catalogo.meta().get("models", {}))
 
 
 @api.post("/registro")

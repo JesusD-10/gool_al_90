@@ -1,6 +1,20 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}Partidos{% endblock %} · Gool al 90</title><link rel="stylesheet" href="{{ url_for('static',filename='estilo.css') }}"></head><body>
-<header><a class="brand" href="/"><b>90′</b> GOOL AL 90</a><nav><a href="/" {% if request.endpoint in ['home','detail'] %}aria-current="page"{% endif %}>Partidos</a>{% if telegram %}<a href="{{ telegram }}">Telegram</a>{% endif %}<a href="/cuenta" {% if request.endpoint=='account' %}aria-current="page"{% endif %}>Mi cuenta</a></nav></header>
+<meta name="theme-color" content="#000000">
+<title>{% block title %}Partidos{% endblock %} · Gool al 90</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}"></head><body>
+<header class="top"><div class="top-in">
+  <a class="brand" href="/"><b>90′</b> GOOL AL 90</a>
+  <nav>
+    <a href="/" {% if request.endpoint in ['home','detail'] %}aria-current="page"{% endif %}>Partidos</a>
+    <a href="/ligas" {% if request.endpoint in ['leagues','league','team'] %}aria-current="page"{% endif %}>Ligas</a>
+    <a href="/modelos" {% if request.endpoint=='models' %}aria-current="page"{% endif %}>Modelos IA</a>
+    {% if telegram %}<a href="{{ telegram }}" rel="noopener">Telegram</a>{% endif %}
+    <a href="/cuenta" {% if request.endpoint=='account' %}aria-current="page"{% endif %}>Mi cuenta</a>
+  </nav>
+  {% if paid and not g.pro %}<a class="cta" href="/cuenta">Hazte Pro</a>{% endif %}
+</div></header>
 <main>{% for message in get_flashed_messages() %}<p role="status" class="notice">{{ message }}</p>{% endfor %}{% block main %}{% endblock %}</main>
-<footer>Gool al 90 <span>Estadísticas de fútbol · Hora de Lima</span></footer></body></html>
+<footer>Gool al 90 · Estadísticas y probabilidades de fútbol · Hora de Lima<br>
+Las probabilidades son estimaciones de modelos estadísticos, no garantías. Solo para mayores de 18 años. Apuesta con responsabilidad.</footer>
+</body></html>

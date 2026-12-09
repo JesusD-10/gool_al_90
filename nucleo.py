@@ -1,7 +1,9 @@
-"""Lógica compartida por la web (app.py) y la API para las apps móviles (api.py)."""
+"""Cuentas, pagos, sesiones y selecciones: lógica compartida por la web (app.py) y la API (api.py).
+
+Los datos deportivos se leen desde catalogo.py.
+"""
 import hashlib
 import io
-import json
 import os
 import secrets
 import sqlite3
@@ -43,26 +45,6 @@ with database() as conn:
       creado TEXT DEFAULT CURRENT_TIMESTAMP, expira TEXT NOT NULL);
     """)
 
-catalog = json.loads((ROOT / "partidos.json").read_text(encoding="utf-8-sig"))
-matches = sorted(catalog["matches"], key=lambda m: m["date"])
-by_id = {str(m["id"]): m for m in matches}
-days = sorted({m["date"][:10] for m in matches})
-
-
-def dia_por_defecto():
-    return catalog.get("defaultDate", days[-1] if days else "")
-
-
-def filtrar(day, league="", query=""):
-    """Partidos de un día y las ligas de ese día, con filtros opcionales de liga y equipo."""
-    query = query.strip().casefold()
-    fixtures = [m for m in matches if m["date"].startswith(day)]
-    leagues = sorted({m["league"] for m in fixtures})
-    shown = [m for m in fixtures if (not league or league == m["league"]) and
-             (not query or query in (m["home"] + " " + m["away"]).casefold())]
-    return shown, leagues
-
-
 def es_pro(user):
     return bool(user and user["vence"] and user["vence"] >= date.today().isoformat())
 
@@ -80,17 +62,9 @@ def payment_ready():
     return bool(cobro_activo() and os.getenv("GOOL_PRECIO") and (DATA / "yape.png").is_file())
 
 
-def indicadores(m):
-    """Historial reciente de local y visitante, y sus indicadores agregados."""
-    histories = [m.get("homeHistory", []), m.get("awayHistory", [])]
-    indicators = []
-    for history in histories:
-        n = len(history)
-        indicators.append(None if not n else dict(n=n, wins=sum(r["result"] == "G" for r in history),
-                          goals=sum(r["scored"] for r in history)/n,
-                          both=sum(r["allowed"] > 0 and r["scored"] > 0 for r in history),
-                          over=sum(r["allowed"] + r["scored"] >= 3 for r in history)))
-    return histories, indicators
+def analisis_visible(pro):
+    """El análisis de los modelos es libre hasta que se active el cobro; después, solo para Pro."""
+    return pro or not cobro_activo()
 
 
 def seleccion(db, match_id, pro):

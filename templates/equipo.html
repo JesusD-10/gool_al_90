@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% from "_macros.html" import fila, tabla_forma, logo, racha %}
+{% block title %}{{ t.name }}{% endblock %}
+{% block main %}
+<section class="hero" style="padding-bottom:20px"><div class="teamhead">{{ logo(t.logo, true) }}
+  <div><p class="eyebrow">{{ t.country or '' }}{% if t.league %} · <a href="/liga/{{ t.league.id }}">{{ t.league.name }}</a>{% endif %}</p><h1>{{ t.name }}</h1>
+  <p class="muted small">{% if t.city %}{{ t.city }}{% endif %}{% if t.venue %} · {{ t.venue }}{% if t.capacity %} ({{ t.capacity }} espectadores){% endif %}{% endif %}{% if t.founded %} · Fundado en {{ t.founded }}{% endif %}</p>
+  <p style="margin-top:8px">{{ racha(t.recent, 10) }}</p></div></div></section>
+<div class="tabbody">
+{% set s = t.summary or {} %}
+<section class="panel pad"><div class="kpis">
+  <div><span>Posición en liga</span><strong>{{ t.position.position ~ '.º' if t.position else '–' }}</strong></div>
+  <div><span>Puntos</span><strong>{{ t.position.points if t.position else '–' }}</strong></div>
+  <div><span>Goles a favor / partido</span><strong>{{ s.goalsFor|num }}</strong></div>
+  <div><span>Goles en contra / partido</span><strong>{{ s.goalsAgainst|num }}</strong></div>
+  <div><span>Remates al arco / partido</span><strong>{{ s.sotFor|num }}</strong></div>
+  <div><span>Córners / partido</span><strong>{{ s.cornersFor|num }}</strong></div>
+  <div><span>Ambos anotan</span><strong>{{ s.btts|pct }}</strong></div>
+  <div><span>Más de 2,5 goles</span><strong>{{ s.over25|pct }}</strong></div>
+</div><p class="muted small" style="margin-top:10px">Promedios de los últimos {{ s.n or 0 }} partidos.</p></section>
+<div class="grid2">
+  <section class="panel"><div class="lg">Próximos partidos</div>{% for p in t.upcoming[:10] %}{{ fila(p) }}{% else %}<p class="empty">Sin partidos programados en el catálogo.</p>{% endfor %}</section>
+  <section class="panel"><div class="lg">Últimos resultados</div>{{ tabla_forma(t.recent) }}</section>
+</div>
+</div>
+{% endblock %}

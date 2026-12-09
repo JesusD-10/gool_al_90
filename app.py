@@ -4,13 +4,14 @@ import os
 import secrets
 import sqlite3
 import sys
-from datetime import datetime, timedelta, timezone
+from contextlib import closing
+from datetime import date, datetime, timedelta, timezone
 
-from nucleo import (DATA, DatosInvalidos, autenticar, by_id, catalog, cobro_activo, database, days,
-                    dia_por_defecto, es_pro, filtrar, guardar_captura, indicadores, payment_ready,
-                    registrar, seleccion, telegram, ultimo_pago)
+from nucleo import (DATA, DatosInvalidos, analisis_visible, autenticar, cobro_activo, database, es_pro,
+                    guardar_captura, payment_ready, registrar, seleccion, telegram, ultimo_pago)
 from flask import Flask, abort, flash, g, redirect, render_template, request, send_file, session, url_for
 
+import catalogo
 from api import api
 
 app = Flask(__name__)
@@ -25,20 +26,43 @@ app.config.update(SECRET_KEY=key.read_bytes(), MAX_CONTENT_LENGTH=6 * 1024**2,
                   SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   SESSION_COOKIE_SECURE=os.getenv("GOOL_HTTPS") == "1")
 app.register_blueprint(api)
-
-
-@app.template_filter("estado")
-def status_label(value):
-    return {"finished":"Finalizado","scheduled":"Programado","postponed":"Aplazado",
-            "in_progress":"En juego al corte"}.get(value, value)
+LIMA = timezone(timedelta(hours=-5))
+DIAS = ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
+MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+PESTANAS = {"resumen": "Resumen", "ia": "Análisis IA", "probabilidades": "Probabilidades", "h2h": "H2H",
+            "forma": "Forma", "estadisticas": "Estadísticas", "clasificacion": "Clasificación", "noticias": "Noticias"}
 
 
 @app.template_filter("hora")
 def local_time(value):
     if not value:
         return ""
-    return datetime.fromisoformat(value.replace("Z","+00:00")).astimezone(
-        timezone(timedelta(hours=-5))).strftime("%H:%M")
+    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(LIMA).strftime("%H:%M")
+
+
+@app.template_filter("pct")
+def percent(value, decimals=0):
+    return "–" if not isinstance(value, (int, float)) else f"{value * 100:.{decimals}f}".replace(".", ",") + " %"
+
+
+@app.template_filter("num")
+def number(value, decimals=1):
+    return "–" if not isinstance(value, (int, float)) else f"{value:.{decimals}f}".replace(".", ",")
+
+
+@app.template_filter("dia")
+def short_day(value):
+    d = date.fromisoformat(value[:10])
+    return f"{DIAS[d.weekday()]} {d.day} {MESES[d.month - 1]}"
+
+
+@app.template_filter("fecha")
+def long_day(value):
+    d = date.fromisoformat(value[:10])
+    nombres = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+    completos = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
+                 "octubre", "noviembre", "diciembre")
+    return f"{nombres[d.weekday()]} {d.day} de {completos[d.month - 1]} de {d.year}"
 
 
 @app.before_request
@@ -48,41 +72,93 @@ def context():
         return  # La API usa tokens Bearer, sin cookies de sesión (ver api.py).
     g.user = g.db.execute("SELECT * FROM cuenta WHERE id=?", (session.get("id"),)).fetchone()
     g.pro = es_pro(g.user)
+    g.visible = analisis_visible(g.pro)
     if "token" not in session:
         session["token"] = secrets.token_hex(24)
     if request.method == "POST" and not hmac.compare_digest(session["token"], request.form.get("token", "")):
         abort(400)
 
 
+def cat():
+    if "cat" not in g:
+        g.cat = catalogo.conectar()
+    return g.cat
+
+
 @app.teardown_request
 def close_db(error):
-    if hasattr(g, "db"):
-        g.db.close()
+    for nombre in ("db", "cat"):
+        conn = g.pop(nombre, None)
+        if conn is not None:
+            conn.close()
+
+
+@app.errorhandler(catalogo.SinCatalogo)
+def sin_catalogo(error):
+    return render_template("vacio.html", mensaje=str(error)), 503
 
 
 @app.context_processor
 def settings():
-    return dict(telegram=telegram(), paid=cobro_activo())
+    return dict(telegram=telegram(), paid=cobro_activo(), pestanas=PESTANAS)
 
 
 @app.get("/")
 def home():
-    day = request.args.get("fecha", dia_por_defecto())
-    league = request.args.get("liga", "")
-    shown, leagues = filtrar(day, league, request.args.get("q", ""))
-    return render_template("home.html", day=day, days=days, leagues=leagues, league=league,
-                           fixtures=shown, q=request.args.get("q", ""), catalog=catalog)
+    dias = catalogo.dias()
+    day = request.args.get("fecha", catalogo.dia_por_defecto())
+    estado = request.args.get("estado", "")
+    liga = request.args.get("liga", "")
+    datos = catalogo.jornada(cat(), day, liga or None, estado or None, request.args.get("q", ""), g.visible)
+    i = next((n for n, x in enumerate(dias) if x >= day), len(dias) - 1) if dias else 0
+    tira = dias[max(0, i - 3):i + 4]
+    anterior = next((x for x in reversed(dias) if x < day), None)
+    siguiente = next((x for x in dias if x > day), None)
+    return render_template("home.html", day=day, tira=tira, anterior=anterior, siguiente=siguiente,
+                           datos=datos, estado=estado, liga=liga, q=request.args.get("q", ""),
+                           meta=catalogo.meta(), hoy=datetime.now(LIMA).date().isoformat())
 
 
 @app.get("/partido/<match_id>")
 def detail(match_id):
-    m = by_id.get(match_id)
+    m = catalogo.partido(cat(), match_id, g.visible)
     if not m:
+        vigente = catalogo.principal(cat(), match_id)
+        if vigente:
+            return redirect(url_for("detail", match_id=vigente, **request.args), 301)
         abort(404)
-    histories, indicators = indicadores(m)
+    tab = request.args.get("tab", "resumen")
+    if tab not in PESTANAS:
+        tab = "resumen"
     pick, locked = seleccion(g.db, match_id, g.pro)
-    return render_template("match.html", m=m, histories=histories, indicators=indicators,
-                           pick=pick, locked=locked)
+    return render_template("match.html", m=m, a=m["analysis"], tab=tab, pick=pick, locked=locked)
+
+
+@app.get("/ligas")
+def leagues():
+    ligas = [dict(l, country=l["country"] or "Internacional") for l in catalogo.ligas(cat())]
+    return render_template("ligas.html", ligas=ligas)
+
+
+@app.get("/liga/<int:liga_id>")
+def league(liga_id):
+    data = catalogo.liga(cat(), liga_id, g.visible)
+    if not data:
+        abort(404)
+    return render_template("liga.html", l=data)
+
+
+@app.get("/equipo/<int:equipo_id>")
+def team(equipo_id):
+    data = catalogo.equipo(cat(), equipo_id, g.visible)
+    if not data:
+        abort(404)
+    return render_template("equipo.html", t=data)
+
+
+@app.get("/modelos")
+def models():
+    return render_template("modelos.html", meta=catalogo.meta())
 
 
 @app.route("/cuenta", methods=["GET","POST"])
@@ -154,7 +230,9 @@ if __name__ == "__main__":
     args.add_argument("--pro", action="store_true")
     args = args.parse_args()
     if args.seleccion:
-        if args.seleccion not in by_id or not all((args.mercado,args.motivo,args.stake)):
+        with closing(catalogo.conectar()) as c:
+            existe = catalogo.partido(c, args.seleccion) is not None
+        if not existe or not all((args.mercado,args.motivo,args.stake)):
             sys.exit("Indica un partido válido, mercado, motivo y stake de 1 a 10.")
         with database() as db:
             db.execute("INSERT OR REPLACE INTO seleccion VALUES(?,?,?,?,?)",

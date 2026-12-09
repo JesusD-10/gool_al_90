@@ -1,0 +1,7 @@
+{% set ph, pa = m.postMatchStats.home or {}, m.postMatchStats.away or {} %}
+<section class="panel pad"><p class="eyebrow">Estadísticas del partido</p>
+{% for k, t in [('poss','Posesión (%)'),('shots','Remates'),('sot','Remates al arco'),('xg','xG'),('corners','Córners'),('fouls','Faltas'),('cards','Tarjetas')] %}
+  {% if ph[k] is not none and ph[k] is defined and pa[k] is not none %}{% set tot = ((ph[k] or 0) + (pa[k] or 0)) or 1 %}
+  <div class="cmp"><b>{{ ph[k]|num(0 if k != 'xg' else 2) }}</b><div><div class="mid">{{ t }}</div><div class="bars"><i><span style="width:{{ (100 * ph[k] / tot)|round }}%"></span></i><i><span style="width:{{ (100 * pa[k] / tot)|round }}%"></span></i></div></div><b>{{ pa[k]|num(0 if k != 'xg' else 2) }}</b></div>
+  {% endif %}{% endfor %}
+</section>

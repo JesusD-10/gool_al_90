@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Ligas{% endblock %}
+{% block main %}
+<div class="sectionhead"><h2>Ligas y competiciones</h2><span>{{ ligas|length }} con partidos en el catálogo</span></div>
+<div class="grid2">
+{% for pais, grupo in ligas|groupby('country') %}
+<section class="panel leaguelist"><div class="lg">{{ pais }}</div>
+  {% for l in grupo %}<a href="/liga/{{ l.id }}"><span>{{ l.name }} <span class="muted small">· {{ l.season }}</span></span><span class="muted small">{{ l.matches }} partidos</span></a>{% endfor %}
+</section>
+{% endfor %}
+</div>
+{% endblock %}
