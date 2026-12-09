@@ -111,6 +111,13 @@
       {% for x in s.lines %}<tr><td>{{ x.line|num }}</td><td class="n {{ 'best' if x.over > x.under }}">{{ x.over|pct(1) }}</td><td class="n {{ 'best' if x.under >= x.over }}">{{ x.under|pct(1) }}</td></tr>{% endfor %}</tbody></table></section>
     {% endfor %}</div>
   {% else %}<div class="panel empty">No hay estadísticas de remates, córners o tarjetas suficientes para estos equipos.</div>{% endif %}
+  {% if a.value %}
+  <section class="panel"><div class="lg">Cuotas y ventaja <span>· mejor cuota prepartido de cada mercado</span></div>
+    <table><thead><tr><th>Selección</th><th class="n">Probabilidad</th><th class="n">Cuota justa</th><th class="n">Mejor cuota</th><th class="n">Ventaja</th></tr></thead><tbody>
+    {% for o in a.value[:14] %}<tr><td>{{ o.market }}</td><td class="n">{{ o.probability|pct(1) }}</td><td class="n">{{ o.fairOdds|num(2) }}</td><td class="n">{{ o.odds|num(2) }}</td>
+      <td class="n {{ 'best' if 0.03 <= o.edge <= 0.35 }}">{{ '+' if o.edge > 0 }}{{ o.edge|pct(1) }}</td></tr>{% endfor %}</tbody></table>
+    <p class="muted small pad">Ventaja = probabilidad × cuota − 1. Una ventaja positiva no garantiza ganancia: consulta en <a href="/modelos" style="color:var(--red2)">Modelos</a> cómo rindieron estas selecciones en partidos ya jugados.</p></section>
+  {% endif %}
   {% elif m.analysisLocked %}{{ bloqueado() }}{% else %}{{ sin_analisis() }}{% endif %}
 
 {# ------------------------------------------------------------ H2H #}

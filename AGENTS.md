@@ -44,6 +44,7 @@ python app.py                                              # http://127.0.0.1:80
 
 - La base de origen es `sportsdata_db`, el PostgreSQL 18 del otro proyecto (SportsData AI). Tiene dos esquemas: `football_history` (184.000 partidos desde 2005, `team_match_stats`, `standings`, `team_news`, logos, alias) y `public` (agenda operativa `operational_fixtures`, predicciones archivadas y cuotas `operational_odds_snapshots`).
 - **Solo se lee.** Las conexiones usan `default_transaction_read_only=on`. No escribas en esa base.
+- Los nombres de equipo de la agenda se enlazan con el histórico en este orden: mapeo del proveedor, alias exacto, `EQUIVALENCIAS` (lista manual en `generar.py`), parecido entre los rivales recientes del otro equipo, el mismo nombre ya resuelto en otro partido y, por último, parecido entre los equipos del país de la liga. Si aparece un equipo mal enlazado, añádelo a `EQUIVALENCIAS`.
 - Un mismo partido puede llegar duplicado desde varios proveedores (football-data.org, API-Football, Sportmonks). `generar.py` los fusiona y guarda los demás IDs en la tabla `alias`; la web redirige los IDs antiguos.
 - La base local puede estar más atrasada que el último respaldo. Usa la fuente más reciente y dilo en el resumen.
 
@@ -72,7 +73,9 @@ Los mercados secundarios se calculan así:
 - marcador exacto, goles y ambos anotan: matriz de Dixon-Coles;
 - remates, remates al arco, córners y tarjetas: Poisson sobre las medias que cada equipo produce y concede.
 
-El stake sale de un cuarto de Kelly cuando hay cuota con ventaja de al menos 3 %. Si no la hay, es un stake de confianza de 1 a 3.
+El stake sale de un cuarto de Kelly sobre la selección con más ventaja (entre 3 % y 35 %) frente a la mejor cuota prepartido. Las cuotas cubren 1X2 (`operational_odds_snapshots`) y goles, ambos anotan, córners y tarjetas (`api_football_odds`, enlazada por `af-<fixture>`). Si no hay ventaja, es un stake de confianza de 1 a 3.
+
+En el catálogo del 8 de diciembre, esas selecciones con ventaja **no han rendido**: entre −4,5 % y −6,3 % por unidad en 1X2, goles, ambos anotan y tarjetas, y +1,9 % en córners (314 selecciones, dentro del ruido). `/modelos` lo muestra (`meta.models.valueBets`). No presentes la ventaja como dinero seguro.
 
 ## Cómo trabajamos entre agentes
 
@@ -89,11 +92,11 @@ El stake sale de un cuarto de Kelly cuando hay cuota con ventaja de al menos 3 %
 - Web en negro y rojo con jornada, ligas, equipos, ficha de 8 pestañas y página de modelos.
 - Cuentas y Pro con Yape.
 - API v1 con tokens.
-- Catálogo generado desde el respaldo del 8 de diciembre: 1.577 partidos, 1.521 analizados, 22 ligas y 325 equipos.
+- Catálogo generado desde el respaldo del 8 de diciembre: 1.556 partidos, todos con ambos equipos enlazados y analizados; 22 ligas y 323 equipos.
+- Cuotas de goles, ambos anotan, córners y tarjetas en 501 partidos, con la ventaja de cada selección.
 
 **Pendiente**
-- Identificar los 56 partidos cuyos equipos no se enlazan con el histórico (nombres distintos en Brasil, Dinamarca, Países Bajos…).
-- Cuotas de más mercados (goles, córners) para calcular la ventaja más allá del 1X2.
+- Ningún mercado muestra todavía ventaja estable frente a las casas: falta más muestra o mejores modelos de córners y tarjetas.
 - Noticias desde una API: hoy hay solo 51 en la base.
 - Actualización automática del catálogo (tarea programada).
 - Alojamiento con HTTPS y el dominio, bot de Telegram, QR real de Yape y precio.

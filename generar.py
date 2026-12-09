@@ -43,6 +43,13 @@ PROVEEDORES = {"api-football": ("api-football",), "football-data.org": ("footbal
                "sportmonks": ("sportmonks", "sportmonks-api")}
 VACIAS = {"fc", "cf", "sc", "ac", "afc", "cd", "club", "the", "sd", "ud", "rc", "ca", "de", "del", "la", "el",
           "fk", "sk", "bk", "ss", "as", "us", "calcio", "sv", "cp", "ec", "se", "cr", "and", "y", "esporte"}
+# Mercados de API-Football con cuota que se comparan con las probabilidades propias.
+MERCADOS_EXTRA = {"Goals Over/Under": "goals", "Both Teams Score": "btts", "Corners Over Under": "corners",
+                  "Cards Over/Under": "cards"}
+FAMILIAS = {"1x2": "1X2 y doble oportunidad", "goals": "Goles (más/menos)", "btts": "Ambos anotan",
+            "corners": "Córners", "cards": "Tarjetas"}
+VENTAJA_MIN = 0.03
+VENTAJA_MAX = 0.35   # una ventaja mayor suele indicar un error del modelo o de la cuota, no una oportunidad
 ESTADOS = {"finished": "Finalizado", "scheduled": "Programado", "postponed": "Aplazado",
            "cancelled": "Cancelado", "in_progress": "En juego", "pending": "Resultado pendiente"}
 
@@ -70,8 +77,20 @@ def _instante(v):
     return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
 
 
+# Letras que NFKD no descompone (Sønderjyske, Ålborg con ligadura, Łódź…).
+TRANSLITERAR = str.maketrans({"ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE", "ß": "ss", "ł": "l", "Ł": "L",
+                              "đ": "d", "Đ": "D", "œ": "oe", "Œ": "OE", "ı": "i"})
+# Palabras de los nombres oficiales largos que no ayudan a distinguir equipos.
+RELLENO = VACIAS | {"fr", "af", "fbc", "fbpa", "rcd", "tsg", "pae", "gd", "cs", "es", "boldklub", "fodbold", "ff",
+                    "balompie", "clube", "do", "da", "paulista", "alsace", "tilburg", "praia", "real", "madrid",
+                    "barcelona", "leeuwarden", "rb", "stade", "olympique"}
+# Nombres que ni la normalización ni el parecido resuelven.
+EQUIVALENCIAS = {"ca mineiro": "atletico mineiro", "ca paranaense": "athletico paranaense",
+                 "pae aek": "aek athens", "stade rennais 1901": "rennes", "nec": "nec nijmegen", "az": "az alkmaar"}
+
+
 def clave_nombre(texto):
-    t = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode().lower()
+    t = unicodedata.normalize("NFKD", (texto or "").translate(TRANSLITERAR)).encode("ascii", "ignore").decode().lower()
     tokens = re.sub(r"[^a-z0-9 ]+", " ", t).split()
     return " ".join(x for x in tokens if x not in VACIAS) or " ".join(tokens)
 
@@ -183,6 +202,10 @@ def cargar(fuente):
         "canonical_match_id", "bookmaker_slug", "market_type", "observed_at", "is_prematch", "is_complete",
         "odds_home", "odds_draw", "odds_away", "normalized_home", "normalized_draw", "normalized_away"])
                    if f["canonical_match_id"] in ids and f["market_type"] == "1X2"]
+    d["cuotas_extra"] = [f for f in F("api_football_odds", "public", [
+        "fixture_external_id", "bookmaker_name", "market_name", "selection", "decimal_odds", "received_at"])
+                         if f["market_name"] in MERCADOS_EXTRA and f"af-{f['fixture_external_id']}" in ids]
+    log(f"Cuotas de goles, ambos anotan, córners y tarjetas: {len(d['cuotas_extra'])} registros")
     return d
 
 
@@ -282,6 +305,13 @@ def resolver_agenda(d, fecha_corte):
         por_equipo[m["local"]].append(m)
         por_equipo[m["visita"]].append(m)
 
+    nombres_equipo = defaultdict(set)
+    for clave, ids in d["alias"].items():
+        for t in ids:
+            nombres_equipo[t].add(clave)
+    for t, e in d["equipos"].items():
+        nombres_equipo[t].add(clave_nombre(e["nombre"]))
+
     def resolver(equipo):
         fuentes = [d["slug_fuente"].get(s) for s in PROVEEDORES.get((equipo.get("provider") or "").lower(), ())]
         for fuente in fuentes:
@@ -292,6 +322,34 @@ def resolver_agenda(d, fecha_corte):
         if len(candidatos) == 1:
             return next(iter(candidatos))
         return candidatos or None
+
+    def nucleo(texto):
+        return {x for x in clave_nombre(texto).split() if x not in RELLENO and not x.isdigit()}
+
+    def parecido(a, b):
+        """Coincidencia de palabras, aceptando prefijos (Cambuur ~ Cambuur-Leeuwarden, Troyes ~ ESTAC Troyes)."""
+        if not a or not b:
+            return 0.0
+        comunes = sum(1 for x in a if any(x == y or (min(len(x), len(y)) >= 4 and (x.startswith(y) or y.startswith(x)))
+                                         for y in b))
+        return comunes / max(len(a), len(b))
+
+    def aproximado(nombre, rival, fecha):
+        """Equipo sin enlace exacto: se busca solo entre quienes jugaron contra su rival en los 18 meses previos,
+        para no confundir homónimos de otros países."""
+        clave = EQUIVALENCIAS.get(clave_nombre(nombre))
+        if clave and len(d["alias"].get(clave, ())) == 1:
+            return next(iter(d["alias"][clave]))
+        if not rival or isinstance(rival, set):
+            return None
+        rivales = {m["visita"] if m["local"] == rival else m["local"] for m in por_equipo.get(rival, [])
+                   if 0 < _dias(m["fecha"], fecha) <= 550}
+        objetivo = nucleo(EQUIVALENCIAS.get(clave_nombre(nombre), nombre))
+        puntos = sorted(((max(parecido(objetivo, nucleo(n)) for n in nombres_equipo[t]), t) for t in rivales
+                         if t in nombres_equipo), reverse=True)
+        if puntos and puntos[0][0] >= 0.5 and (len(puntos) == 1 or puntos[1][0] < puntos[0][0]):
+            return puntos[0][1]
+        return None
 
     def elegir(candidatos, fecha):
         """Entre varios homónimos, el que jugó más cerca de la fecha del partido."""
@@ -306,8 +364,17 @@ def resolver_agenda(d, fecha_corte):
                     mejor = (distancia, t)
         return mejor[1] if mejor and mejor[0] < 400 else None
 
-    agenda = []
-    enlazados = 0
+    def por_pais(nombre, pais, fecha):
+        """Último recurso: equipos del país de la liga que jugaron en el último año y medio."""
+        objetivo = nucleo(EQUIVALENCIAS.get(clave_nombre(nombre), nombre))
+        puntos = sorted(((max(parecido(objetivo, nucleo(n)) for n in nombres_equipo[t]), t) for t in activos
+                         if d["equipos"].get(t, {}).get("pais") == pais and t in nombres_equipo), reverse=True)
+        if puntos and puntos[0][0] >= 0.5 and (len(puntos) == 1 or puntos[1][0] < puntos[0][0]):
+            return puntos[0][1]
+        return None
+
+    # Primera pasada: enlace exacto y, si falta un equipo, parecido entre los rivales del otro.
+    filas = []
     for f in d["agenda"]:
         inicio = _instante(f["kickoff_utc"])
         fecha = inicio.astimezone(LIMA).date().isoformat() if inicio else (f["match_date"] or "")[:10]
@@ -315,6 +382,34 @@ def resolver_agenda(d, fecha_corte):
             continue
         local, visita, comp = _json(f["home_team"]), _json(f["away_team"]), _json(f["competition"])
         h, a = elegir(resolver(local), fecha), elegir(resolver(visita), fecha)
+        if not h:
+            h = aproximado(local.get("original_name"), a, fecha)
+        if not a:
+            a = aproximado(visita.get("original_name"), h, fecha)
+        if not h:
+            h = aproximado(local.get("original_name"), a, fecha)
+        filas.append((f, inicio, fecha, local, visita, comp, h, a))
+    # Segunda pasada: el mismo nombre ya resuelto en otro partido, o un equipo del país de la liga.
+    conocidos, paises = {}, defaultdict(Counter)
+    for f, _, _, local, visita, comp, h, a in filas:
+        for eq, t in ((local, h), (visita, a)):
+            if t:
+                conocidos.setdefault(eq.get("original_name"), t)
+                pais = d["equipos"].get(t, {}).get("pais")
+                if pais:
+                    paises[comp.get("original_name")][pais] += 1
+    limite = (fecha_corte - timedelta(days=550)).isoformat()
+    activos = {t for m in d["partidos"] if m["fecha"] >= limite for t in (m["local"], m["visita"])}
+    agenda = []
+    enlazados = 0
+    for f, inicio, fecha, local, visita, comp, h, a in filas:
+        conteo = paises.get(comp.get("original_name"))
+        pais = conteo.most_common(1)[0][0] if conteo and conteo.most_common(1)[0][1] >= 0.7 * sum(conteo.values()) else None
+        if not h:
+            h = conocidos.get(local.get("original_name")) or (pais and por_pais(local.get("original_name"), pais, fecha))
+        if not a:
+            a = conocidos.get(visita.get("original_name")) or (pais and por_pais(visita.get("original_name"), pais, fecha))
+        h, a = h or None, a or None
         e = {"id": f["match_id"], "fecha": fecha, "kickoff": inicio.isoformat() if inicio else None,
              "liga_op": comp.get("original_name") or "Competición", "local_op": local.get("original_name"),
              "visita_op": visita.get("original_name"), "estado": f["status"], "gl": _int(f["home_score_ft"]),
@@ -555,6 +650,94 @@ def mercado_y_operativo(d, agenda):
     return resumen, operativo
 
 
+def cuotas_secundarias(d, agenda):
+    """Mejor cuota prepartido de cada selección (última lectura de cada casa antes del inicio)."""
+    principal = {a: e["id"] for e in agenda for a in e["alias"]}
+    inicio = {a: _instante(e["kickoff"]) for e in agenda for a in e["alias"]}
+    ultimas = {}
+    for f in d["cuotas_extra"]:
+        clave_partido = f"af-{f['fixture_external_id']}"
+        k, visto = inicio.get(clave_partido), _instante(f["received_at"])
+        familia = MERCADOS_EXTRA[f["market_name"]]
+        if not k or not visto or visto >= k:
+            continue
+        partes = (f["selection"] or "").split()
+        if familia == "btts":
+            if partes not in (["Yes"], ["No"]):
+                continue
+            seleccion = ("yes" if partes == ["Yes"] else "no", None)
+        else:
+            if len(partes) != 2 or partes[0] not in ("Over", "Under"):
+                continue
+            try:
+                linea = float(partes[1])
+            except ValueError:
+                continue
+            if linea % 1 != 0.5:
+                continue   # las líneas enteras y asiáticas tienen devolución y no se comparan aquí
+            seleccion = (partes[0].lower(), linea)
+        try:
+            cuota = float(f["decimal_odds"])
+        except (TypeError, ValueError):
+            continue
+        if cuota <= 1:
+            continue
+        clave = (principal[clave_partido], f["bookmaker_name"], familia) + seleccion
+        if clave not in ultimas or visto > ultimas[clave][0]:
+            ultimas[clave] = (visto, cuota)
+    mejores = defaultdict(dict)
+    for (partido, _, familia, lado, linea), (visto, cuota) in ultimas.items():
+        previo = mejores[partido].get((familia, lado, linea))
+        if not previo or cuota > previo[0]:
+            mejores[partido][(familia, lado, linea)] = (cuota, visto)
+    return mejores
+
+
+def opciones_con_cuota(final, goles, extra, mercado, cuotas, local, visita):
+    """Cada selección con cuota disponible, con la probabilidad propia y la ventaja (p · cuota − 1)."""
+    filas = []
+
+    def agregar(familia, texto, p, cuota, clave):
+        if cuota and p:
+            filas.append({"family": familia, "market": texto, "probability": p, "odds": cuota, "fairOdds": 1 / p,
+                          "edge": p * cuota - 1, "key": clave})
+
+    if mercado:
+        for i, texto in enumerate(("Gana " + local, "Empate", "Gana " + visita)):
+            agregar("1x2", texto, final[i], mercado["best"][i], ("1x2", i, None))
+    for linea in goles["overUnder"]:
+        l = num(linea["line"])
+        for lado, texto in (("over", f"Más de {l} goles"), ("under", f"Menos de {l} goles")):
+            agregar("goals", texto, linea[lado], cuotas.get(("goals", lado, linea["line"]), (None,))[0],
+                    ("goals", lado, linea["line"]))
+    for lado, texto in (("yes", "Ambos anotan: sí"), ("no", "Ambos anotan: no")):
+        agregar("btts", texto, goles["btts"][lado], cuotas.get(("btts", lado, None), (None,))[0], ("btts", lado, None))
+    for familia, nombre in (("corners", "córners"), ("cards", "tarjetas")):
+        for linea in extra.get(familia, {}).get("lines", []):
+            l = num(linea["line"])
+            for lado, texto in (("over", f"Más de {l} {nombre}"), ("under", f"Menos de {l} {nombre}")):
+                agregar(familia, texto, linea[lado], cuotas.get((familia, lado, linea["line"]), (None,))[0],
+                        (familia, lado, linea["line"]))
+    return sorted(filas, key=lambda x: -x["edge"])
+
+
+def acierto_opcion(clave, gl, gv, stats):
+    """True/False si la selección se cumplió; None si falta el dato para saberlo."""
+    familia, lado, linea = clave
+    if familia == "1x2":
+        return [gl > gv, gl == gv, gl < gv][lado]
+    if familia == "btts":
+        return (gl > 0 and gv > 0) == (lado == "yes")
+    if familia == "goals":
+        total = gl + gv
+    else:
+        valores = [s.get(familia) if s else None for s in stats]
+        if None in valores:
+            return None
+        total = sum(valores)
+    return total > linea if lado == "over" else total < linea
+
+
 # ---------------------------------------------------------------- análisis
 
 NOMBRES_MODELOS = {
@@ -577,7 +760,7 @@ def num(x, dec=1):
     return f"{x:.{dec}f}".replace(".", ",")
 
 
-def elegir_stake(final, goles, mercado, local, visita):
+def elegir_stake(final, goles, mercado, local, visita, valor=()):
     opciones = [("Gana " + local, final[0], 0), ("Empate", final[1], 1), ("Gana " + visita, final[2], 2),
                 (f"{local} o empate", final[0] + final[1], None), (f"{visita} o empate", final[1] + final[2], None)]
     for linea in goles["overUnder"]:
@@ -585,16 +768,14 @@ def elegir_stake(final, goles, mercado, local, visita):
             l = num(linea["line"])
             opciones += [(f"Más de {l} goles", linea["over"], None), (f"Menos de {l} goles", linea["under"], None)]
     opciones += [("Ambos anotan: sí", goles["btts"]["yes"], None), ("Ambos anotan: no", goles["btts"]["no"], None)]
-    if mercado:
-        valor = [(final[i] * mercado["best"][i] - 1, i) for i in range(3)]
-        ventaja, i = max(valor)
-        if ventaja >= 0.03 and final[i] >= 0.30:
-            cuota = mercado["best"][i]
-            kelly = ventaja / (cuota - 1)
-            stake = int(min(10, max(1, round(kelly * 0.25 * 100))))
-            return {"market": opciones[i][0], "probability": final[i], "fairOdds": 1 / final[i], "odds": cuota,
-                    "edge": ventaja, "stake": stake, "method": "kelly",
-                    "note": "Cuarto de Kelly sobre la mejor cuota prepartido; 1 unidad = 1 % del banco."}
+    con_valor = [o for o in valor if VENTAJA_MIN <= o["edge"] <= VENTAJA_MAX and o["probability"] >= 0.30]
+    if con_valor:
+        o = con_valor[0]
+        kelly = o["edge"] / (o["odds"] - 1)
+        stake = int(min(10, max(1, round(kelly * 0.25 * 100))))
+        return {"market": o["market"], "family": o["family"], "probability": o["probability"],
+                "fairOdds": o["fairOdds"], "odds": o["odds"], "edge": o["edge"], "stake": stake, "method": "kelly",
+                "note": "Cuarto de Kelly sobre la mejor cuota prepartido; 1 unidad = 1 % del banco."}
     # Sin cuota con valor: la selección más probable que todavía paga al menos 1,25.
     candidatas = [o for o in opciones if o[1] <= 0.80] or opciones
     mercado_txt, p, _ = max(candidatas, key=lambda o: o[1])
@@ -735,6 +916,8 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
 
     log("Analizando los partidos del catálogo")
     mercado, operativo = mercado_y_operativo(d, agenda)
+    secundarias = cuotas_secundarias(d, agenda)
+    apuestas = defaultdict(lambda: {"n": 0, "won": 0, "profit": 0.0})
     con_feat = [e for e in agenda if e.get("feat")]
     base_cat, Zcat = base([e["feat"] for e in con_feat]) if con_feat else ({}, None)
     nn_cat = red.predict_proba(Zcat) if con_feat else None
@@ -832,7 +1015,19 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
                     extra[k] = {"home": round(eh, 2), "away": round(ea, 2), "total": round(eh + ea, 2),
                                 "lines": M.lineas_poisson(eh + ea, ls)}
             mercado_e = mercado.get(e["id"])
-            stake = elegir_stake(final, goles, mercado_e, local, visita)
+            valor = opciones_con_cuota(final, goles, extra, mercado_e, secundarias.get(e["id"], {}), local, visita)
+            stake = elegir_stake(final, goles, mercado_e, local, visita, valor)
+            if e["estado"] == "finished" and e["gl"] is not None and e["gv"] is not None:
+                stats_final = (d["stats"].get((e["hist"], h)), d["stats"].get((e["hist"], a))) if e["hist"] else (None, None)
+                for o in valor:
+                    if VENTAJA_MIN <= o["edge"] <= VENTAJA_MAX and o["probability"] >= 0.30:
+                        gano = acierto_opcion(o["key"], e["gl"], e["gv"], stats_final)
+                        if gano is not None:
+                            r = apuestas[o["family"]]
+                            r["n"] += 1
+                            r["won"] += gano
+                            r["profit"] += (o["odds"] - 1) if gano else -1
+            valor_json = [{k: v for k, v in o.items() if k != "key"} for o in valor]
             modelos_txt = {k: v for k, v in e["modelos"].items() if k not in ("market", "operational")}
             explicacion = explicar(e, f, final, modelos_txt, goles, extra, h2h, forma, posiciones, local, visita)
             analisis = {
@@ -841,7 +1036,7 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
                             "probs": dict(zip(M.CLASES, p))} for k, p in e["modelos"].items()],
                 "goals": goles, "stats": extra, "expectedGoals": {"home": f["lam_h"], "away": f["lam_a"]},
                 "elo": {"home": round(f["elo_h"]), "away": round(f["elo_a"])},
-                "market": mercado_e, "stake": stake, "explanation": explicacion,
+                "market": mercado_e, "stake": stake, "explanation": explicacion, "value": valor_json,
                 "dataUntil": e["fecha"], "agreement": float(np.std([p[int(np.argmax(final))]
                                                                     for p in modelos_txt.values()]))}
             resumen.update(final=analisis["final"], pick=stake["market"], stake=stake["stake"],
@@ -897,7 +1092,10 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
             "trainingFrom": INICIO_ENTRENO, "stackingFrom": INICIO_APILADO, "cutoff": corte_modelos,
             "trainingMatches": len(A), "stackingMatches": len(B), "dixonColesRho": rho,
             "evaluationPeriod": periodo_eval, "evaluation": evaluacion, "live": en_vivo,
+            "valueBets": {f: {**r, "name": FAMILIAS[f], "roi": r["profit"] / r["n"] if r["n"] else None}
+                          for f, r in sorted(apuestas.items())},
             "catalog": {"matches": len(agenda), "analysed": len(con_feat),
+                        "withSecondaryOdds": len(secundarias),
                         "withMarket": sum(1 for e in agenda if e["id"] in mercado),
                         "withOperational": sum(1 for e in agenda if e["id"] in operativo)},
             "descriptions": {k: {"name": n, "description": t} for k, (n, t) in NOMBRES_MODELOS.items()}}}
@@ -911,6 +1109,9 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
         log(f"  {k:12s} validación: acierto {v['accuracy']:.3f} · log loss {v['logLoss']:.3f} · n={v['n']}")
     for k, v in en_vivo.items():
         log(f"  {k:12s} en vivo:     acierto {v['accuracy']:.3f} · log loss {v['logLoss']:.3f} · n={v['n']}")
+    for f, r in sorted(apuestas.items()):
+        log(f"  ventaja {f:8s} {r['n']:4d} selecciones · acierto {r['won'] / r['n']:.3f} · "
+            f"rendimiento {r['profit'] / r['n']:+.3f} por unidad")
 
 
 if __name__ == "__main__":

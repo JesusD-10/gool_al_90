@@ -22,13 +22,22 @@
 </tbody></table>
 <p class="muted small pad">Validación: partidos del {{ md.evaluationPeriod[0]|fecha }} al {{ md.evaluationPeriod[1]|fecha }}, que no se usaron para entrenar. En vivo: partidos terminados del catálogo, analizados antes de jugarse. Un log loss más bajo es mejor; el azar puro da 1,099. El mercado solo tiene cuotas para parte de los partidos.</p></section>
 
+{% if md.valueBets %}
+<section class="panel"><div class="lg">Selecciones con ventaja frente a la cuota</div>
+<table><thead><tr><th>Mercado</th><th class="n">Selecciones</th><th class="n">Acierto</th><th class="n">Rendimiento por unidad</th></tr></thead><tbody>
+{% for k, r in md.valueBets.items() %}<tr><td>{{ r.name }}</td><td class="n">{{ r.n }}</td><td class="n">{{ (r.won / r.n)|pct(1) if r.n else '–' }}</td>
+<td class="n {{ 'best' if r.roi and r.roi > 0 }}">{{ '+' if r.roi and r.roi > 0 }}{{ r.roi|pct(1) }}</td></tr>{% endfor %}
+</tbody></table>
+<p class="muted small pad">Partidos terminados del catálogo con cuota prepartido: cada selección en la que el modelo veía entre un 3 % y un 35 % de ventaja, apostando 1 unidad a la mejor cuota. Con estas muestras, ningún mercado demuestra todavía una ventaja estable sobre las casas de apuestas: un rendimiento negativo significa que se habría perdido dinero.</p></section>
+{% endif %}
+
 <div class="grid2">
 <section class="panel pad"><p class="eyebrow">Mercados</p><ul class="factors small">
   <li><b>1X2 y doble oportunidad:</b> red neuronal final.</li>
   <li><b>Marcador exacto, goles totales, ambos anotan y goles por equipo:</b> matriz de Dixon-Coles con los goles esperados de cada equipo.</li>
   <li><b>Remates, remates al arco, córners y tarjetas:</b> media móvil de lo que cada equipo produce y concede, con distribución de Poisson.</li></ul></section>
 <section class="panel pad"><p class="eyebrow">Stake</p><ul class="factors small">
-  <li>Con cuota prepartido y ventaja de al menos 3 %: un cuarto del criterio de Kelly, de 1 a 10 unidades (1 unidad = 1 % del banco).</li>
+  <li>Con cuota prepartido (1X2, goles, ambos anotan, córners o tarjetas) y ventaja de entre 3 % y 35 %: un cuarto del criterio de Kelly sobre la selección de mayor ventaja, de 1 a 10 unidades (1 unidad = 1 % del banco). Las ventajas mayores se descartan porque suelen ser errores del modelo.</li>
   <li>Sin cuota o sin ventaja: la selección más probable que paga al menos 1,25, con stake conservador de 1 a 3.</li>
   <li>Las probabilidades son estimaciones. Ningún modelo garantiza resultados.</li></ul></section>
 </div>

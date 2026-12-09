@@ -32,7 +32,7 @@ Cada partido se analiza solo con información anterior a su fecha. Los modelos s
 - Bayes ingenuo;
 - una red neuronal que los combina y da la probabilidad final.
 
-Los mercados de goles, marcador exacto, ambos anotan, remates, remates al arco, córners y tarjetas salen de Dixon-Coles y de modelos de Poisson. La metodología y el rendimiento se ven en `/modelos`.
+Los mercados de goles, marcador exacto, ambos anotan, remates, remates al arco, córners y tarjetas salen de Dixon-Coles y de modelos de Poisson. Cuando hay cuotas prepartido, cada ficha muestra la ventaja de cada selección y el stake usa la de mayor ventaja. La metodología y el rendimiento, incluido cuánto habrían ganado o perdido esas selecciones, se ven en `/modelos`.
 
 ## Páginas
 

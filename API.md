@@ -37,7 +37,7 @@ La API JSON alimenta las apps Android e iOS. La sirve el mismo proceso que la we
 | GET | `/ligas` | no | Ligas con partidos en el catálogo. |
 | GET | `/ligas/{id}` | opcional | Clasificación actual, resultados recientes y próximos partidos. |
 | GET | `/equipos/{id}` | opcional | Datos del equipo, posición, promedios, últimos resultados y próximos partidos. |
-| GET | `/modelos` | no | Ventanas de entrenamiento, rho de Dixon-Coles y métricas de validación y en vivo de cada modelo. |
+| GET | `/modelos` | no | Ventanas de entrenamiento, rho de Dixon-Coles, métricas de validación y en vivo de cada modelo y `valueBets`: rendimiento real de las selecciones con ventaja, por mercado. |
 | POST | `/registro` | no | JSON `{email, password, firstName, lastName, phone}`. Responde `201`, `409` (correo ya registrado) o `422`. |
 | POST | `/login` | no | JSON `{email, password}`. Responde `200`, `401` o `429`. |
 | POST | `/logout` | sí | Revoca el token. Responde `204`. |
@@ -98,7 +98,8 @@ Incluye todos los campos de la jornada y además:
   - `models`: lista de modelos, cada uno con `id`, `name`, `description` y `probs`. Los IDs son `elo`, `poisson`, `dixonColes`, `logistic`, `bayes`, `neural`, `market` y `operational`.
   - `goals`: `1x2`, `doubleChance`, `overUnder` (líneas 0,5 a 4,5), `btts`, `homeGoals`, `awayGoals`, `topScores` y `matrix` (marcadores de 6×6).
   - `stats`: para `shots`, `sot`, `corners` y `cards`, los valores esperados por equipo y `lines` con `over` y `under`.
-  - `stake`: `market`, `probability`, `fairOdds`, `odds`, `edge`, `stake` (de 1 a 10), `method` (`kelly` o `confianza`) y `note`.
+  - `stake`: `market`, `probability`, `fairOdds`, `odds`, `edge`, `stake` (de 1 a 10), `method` (`kelly` o `confianza`), `family` (con `kelly`: `1x2`, `goals`, `btts`, `corners` o `cards`) y `note`.
+  - `value`: cada selección con cuota prepartido, ordenada por ventaja, con `family`, `market`, `probability`, `odds`, `fairOdds` y `edge` (probabilidad × cuota − 1).
   - `explanation`: `summary`, `factors`, `strong` (mercados entre el 62 % y el 90 %) y `warnings`.
   - `expectedGoals`, `elo`, `market` y `agreement`.
 
