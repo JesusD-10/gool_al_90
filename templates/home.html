@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block main %}
+<section class="hero"><div><p class="eyebrow">CENTRO DE PARTIDOS</p><h1>La jornada<span>.</span></h1><p>Resultados, forma reciente y probabilidades por partido.</p><small>Datos del respaldo · {{ catalog.updatedAt }}</small></div><div class="pitch" aria-hidden="true"><i></i><b>90′</b></div></section>
+<form class="filters" action="/"><label>Fecha<input type="date" name="fecha" value="{{ day }}" required></label>
+<label>Competición<select name="liga"><option value="">Todas las ligas</option>{% for name in leagues %}<option {% if league==name %}selected{% endif %}>{{name}}</option>{% endfor %}</select></label>
+<label>Equipo<input name="q" type="search" placeholder="Buscar un equipo" value="{{ q }}"></label><button>Ver partidos</button></form>
+<section class="sectionhead"><h2>Partidos del día</h2><span>{{ fixtures|length }} encuentros</span></section>
+{% for name,group in fixtures|groupby('league') %}<section class="panel"><h3>{{ name }}</h3>{% for m in group %}
+<a class="fixture" href="{{ url_for('detail',match_id=m.id) }}"><span class="status">{{ m.status|estado }}<small>{{ m.kickoff|hora }}</small></span><span class="teams"><b>{{ m.home }}</b><b>{{ m.away }}</b></span><span class="scores"><b>{{ m.homeGoals if m.homeGoals is not none else '–' }}</b><b>{{ m.awayGoals if m.awayGoals is not none else '–' }}</b></span><span class="open">Análisis ›</span></a>{% endfor %}</section>
+{% else %}<div class="panel pad">Sin encuentros para estos filtros. <a href="/">Volver a la jornada disponible</a></div>{% endfor %}
+{% endblock %}
+

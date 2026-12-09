@@ -1,0 +1,4 @@
+.deps/
+privado/
+__pycache__/
+*.log
