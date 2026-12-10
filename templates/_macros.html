@@ -1,9 +1,9 @@
-{% macro logo(url, big=false) -%}
-{% if url %}<img class="logo{{ ' big' if big }}" src="{{ url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<i class="ph{{ ' big' if big }}"></i>{% endif %}
+{% macro logo(url, big=false, nombre="") -%}
+{% if url %}<img class="logo{{ ' big' if big }}" src="{{ url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<i class="ph{{ ' big' if big }}">{{ (nombre.split()|first|first) ~ (nombre.split()|last|first if nombre.split()|length > 1 else '') }}</i>{% endif %}
 {%- endmacro %}
 
 {% macro equipo(nombre, id, url=none) -%}
-{{ logo(url) }}{% if id %}<a href="/equipo/{{ id }}">{{ nombre }}</a>{% else %}{{ nombre }}{% endif %}
+{{ logo(url, false, nombre) }}{% if id %}<a href="/equipo/{{ id }}">{{ nombre }}</a>{% else %}{{ nombre }}{% endif %}
 {%- endmacro %}
 
 {% macro goles(valor) %}{{ valor if valor is not none else '–' }}{% endmacro %}
@@ -13,8 +13,8 @@
 <a class="row" href="/partido/{{ p.id }}">
   <span class="st{{ ' live' if p.status == 'in_progress' }}">{% if fin %}<b>Fin</b>{% else %}<b>{{ p.kickoff|hora or '—' }}</b>{% endif %}{% if p.status not in ['finished','scheduled'] %}{{ p.statusLabel }}{% endif %}</span>
   <span class="teams">
-    <span class="{{ 'w' if fin and p.homeGoals > p.awayGoals }}">{{ logo(p.homeLogo) }}{{ p.home }}</span>
-    <span class="{{ 'w' if fin and p.awayGoals > p.homeGoals }}">{{ logo(p.awayLogo) }}{{ p.away }}</span>
+    <span class="{{ 'w' if fin and p.homeGoals > p.awayGoals }}">{{ logo(p.homeLogo, false, p.home) }}{{ p.home }}</span>
+    <span class="{{ 'w' if fin and p.awayGoals > p.homeGoals }}">{{ logo(p.awayLogo, false, p.away) }}{{ p.away }}</span>
   </span>
   <span class="sc"><b>{{ goles(p.homeGoals) }}</b><b>{{ goles(p.awayGoals) }}</b></span>
   {% if p.final %}{% set mx = [p.final.home, p.final.draw, p.final.away]|max %}
@@ -36,7 +36,7 @@
 {% macro tabla_forma(filas, foco=none) -%}
 <table><thead><tr><th>Fecha</th><th>Competición</th><th>Partido</th><th class="n">Res.</th></tr></thead><tbody>
 {% for r in filas %}<tr><td class="muted">{{ r.date|dia }}</td><td class="muted small">{{ r.competition }}</td>
-<td><b>{{ r.home }}</b> {{ r.homeGoals }}-{{ r.awayGoals }} <b>{{ r.away }}</b></td><td class="n"><span class="res {{ r.result }}">{{ r.result }}</span></td></tr>
+<td>{{ logo(r.homeLogo, false, r.home) }} <b>{{ r.home }}</b> {{ r.homeGoals }}-{{ r.awayGoals }} <b>{{ r.away }}</b> {{ logo(r.awayLogo, false, r.away) }}</td><td class="n"><span class="res {{ r.result }}" title="{{ r.home }} {{ r.homeGoals }}–{{ r.awayGoals }} {{ r.away }}">{{ r.result }}</span></td></tr>
 {% else %}<tr><td colspan="4" class="muted">Sin partidos previos en la base.</td></tr>{% endfor %}</tbody></table>
 {%- endmacro %}
 
@@ -44,9 +44,22 @@
 {% for grupo, rows in filas|groupby('group') %}
 {% if grupo %}<div class="lg">{{ grupo }}</div>{% endif %}
 <table><thead><tr><th class="n">#</th><th>Equipo</th><th class="n">PJ</th><th class="n">G</th><th class="n">E</th><th class="n">P</th><th class="n">GF</th><th class="n">GC</th><th class="n">DG</th><th class="n">Pts</th><th>Forma</th></tr></thead><tbody>
-{% for r in rows|sort(attribute='position') %}<tr class="{{ 'hl' if r.teamId in resaltar }}"><td class="n">{{ r.position }}</td><td><a href="/equipo/{{ r.teamId }}">{{ r.team }}</a></td>
+{% for r in rows|sort(attribute='position') %}<tr class="{{ 'hl' if r.teamId in resaltar }}"><td class="n">{{ r.position }}</td><td>{{ logo(r.logo, false, r.team) }} <a href="/equipo/{{ r.teamId }}">{{ r.team }}</a></td>
 <td class="n">{{ r.played }}</td><td class="n">{{ r.won }}</td><td class="n">{{ r.drawn }}</td><td class="n">{{ r.lost }}</td><td class="n">{{ r.goalsFor }}</td><td class="n">{{ r.goalsAgainst }}</td><td class="n">{{ r.goalDiff }}</td><td class="n best">{{ r.points }}</td>
 <td><span class="streak">{% for c in (r.form or '') %}<span class="res {{ c }}">{{ c }}</span>{% endfor %}</span></td></tr>{% endfor %}
 </tbody></table>
 {% endfor %}
 {%- endmacro %}
+
+
+{% macro icono(clase) -%}
+{% set trazos = {'ia':'M3 18h18 M5 15l5-6 4 3 6-8','h2h':'M3 7h17l-4-4 M21 17H4l4 4','forma':'M2 13h5l3-8 4 14 3-6h5','clasificacion':'M7 3h10v6a5 5 0 0 1-10 0z M7 5H3v2q0 5 5 5 M17 5h4v2q0 5-5 5 M12 14v6 M7 21h10','noticias':'M3 4h18v16H3z M6 8h12 M6 12h5 M6 16h12','estadisticas':'M4 20V11 M10 20V4 M16 20V8 M22 20H2','resumen':'M3 4h18v16H3z M12 4v16 M3 9h4v6H3 M21 9h-4v6h4'} %}
+<svg class="icono" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="{{ trazos.get(clase,trazos.resumen) }}"/></svg>
+{%- endmacro %}
+
+{% macro temporada(datos) %}
+{% if datos.seasons %}<form class="selector" method="get"><label>Temporada<select name="temporada">
+{% if not datos.seasonId %}<option value="">Actual</option>{% endif %}
+{% for s in datos.seasons %}<option value="{{ s.id }}" {{ 'selected' if s.id == datos.seasonId }}>{{ s.label }} · {{ s.league }}</option>{% endfor %}
+</select></label><button>Ver temporada</button></form>{% endif %}
+{% endmacro %}

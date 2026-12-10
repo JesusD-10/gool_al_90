@@ -4,7 +4,7 @@ Este archivo es el contexto compartido del proyecto. Léelo antes de cambiar nad
 
 ## Qué es
 
-Gool al 90 es una web de análisis de fútbol para apuestas, con estilo Flashscore/Sofascore: jornada por fecha, ligas, equipos y una ficha de partido con varias pestañas. Las pestañas cubren el resumen, el análisis IA, las probabilidades, el H2H, la forma, las estadísticas, la clasificación y las noticias.
+Gool al 90 es una web de análisis de fútbol para apuestas, con estilo Flashscore/Sofascore: jornada por fecha, ligas, equipos y una ficha de partido con varias pestañas. Las pestañas cubren el resumen, el análisis IA con probabilidades, el H2H, la forma, las estadísticas, la clasificación y las noticias.
 
 - Tiene cuentas de usuario y una suscripción Pro pagada con Yape (captura del pago y revisión manual).
 - Tiene un canal de Telegram gratuito.
@@ -26,8 +26,9 @@ Gool al 90 es una web de análisis de fútbol para apuestas, con estilo Flashsco
 | `api.py` | API JSON v1 para las apps (documentada en `API.md`). |
 | `conexion.py` / `datos.py` | Acceso de solo lectura a PostgreSQL (`psql`) y a un respaldo (`pg_restore`). |
 | `templates/`, `static/estilo.css` | Interfaz: Jinja2 y CSS propio, sin frameworks. |
+| `noticias.py` / `noticias.sqlite` | Colector RSS/GNews con enriquecimiento opcional, caché por club y base local excluida de Git. |
 | `privado/` | Base de cuentas, comprobantes y clave de sesión. **Nunca se sube a Git.** |
-| `catalogo.sqlite` | Archivo generado (unos 25 MB). **No se sube a Git**: se regenera. |
+| `catalogo.sqlite` | Archivo generado (32,7 MB en el respaldo del 8 de diciembre). **No se sube a Git**: se regenera. |
 
 Fuera del repositorio, en la carpeta superior `analizador/`, están el `.env` con las credenciales, el respaldo `sportsdata_db.AAAAMMDD-completo.dump` con su `.sha256` y `dominio.txt`.
 
@@ -89,15 +90,17 @@ En el catálogo del 8 de diciembre, esas selecciones con ventaja **no han rendid
 ## Estado (9 de diciembre de 2026)
 
 **Hecho**
-- Web en negro y rojo con jornada, ligas, equipos, ficha de 8 pestañas y página de modelos.
+- Web en negro y rojo con jornada, ligas, equipos, ficha de 7 pestañas y página de modelos.
 - Cuentas y Pro con Yape.
 - API v1 con tokens.
 - Catálogo generado desde el respaldo del 8 de diciembre: 1.556 partidos, todos con ambos equipos enlazados y analizados; 22 ligas y 323 equipos.
+- Archivo de 162 temporadas anteriores (53.844 resultados). En 141 hay clasificación final disponible. La web y la API permiten elegir edición por liga o equipo.
 - Cuotas de goles, ambos anotan, córners y tarjetas en 501 partidos, con la ventaja de cada selección.
 
 **Pendiente**
 - Ningún mercado muestra todavía ventaja estable frente a las casas: falta más muestra o mejores modelos de córners y tarjetas.
-- Noticias desde una API: hoy hay solo 51 en la base.
+- Validar el colector con acceso a Internet. La prueba del 9 de diciembre no pudo contactar al proveedor.
+- Faltan logos de competición en el esquema histórico del respaldo. Se muestra una insignia de país.
 - Actualización automática del catálogo (tarea programada).
 - Alojamiento con HTTPS y el dominio, bot de Telegram, QR real de Yape y precio.
 - Apps Flutter: en pausa hasta terminar la web. Hay un borrador local en `movil/` que no está en Git.

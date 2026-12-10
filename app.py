@@ -29,8 +29,19 @@ app.register_blueprint(api)
 LIMA = timezone(timedelta(hours=-5))
 DIAS = ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
 MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
-PESTANAS = {"resumen": "Resumen", "ia": "Análisis IA", "probabilidades": "Probabilidades", "h2h": "H2H",
+PESTANAS = {"resumen": "Resumen", "ia": "Análisis IA", "h2h": "H2H",
             "forma": "Forma", "estadisticas": "Estadísticas", "clasificacion": "Clasificación", "noticias": "Noticias"}
+
+
+@app.template_filter("relativa")
+def relativa(valor):
+    segundos = int((datetime.now(timezone.utc) - datetime.fromisoformat(valor)).total_seconds())
+    if segundos < 0:
+        return short_day(valor)
+    for divisor, unidad in ((86400, "d"), (3600, "h"), (60, "min")):
+        if segundos >= divisor:
+            return f"hace {segundos // divisor} {unidad}"
+    return "hace un momento"
 
 
 @app.template_filter("hora")
@@ -110,12 +121,15 @@ def home():
     estado = request.args.get("estado", "")
     liga = request.args.get("liga", "")
     datos = catalogo.jornada(cat(), day, liga or None, estado or None, request.args.get("q", ""), g.visible)
+    destacados = sorted((p for p in datos["matches"] if p["stake"] is not None),
+                        key=lambda p: -p["stake"])[:3]
+    datos["matches"] = [p for p in datos["matches"] if p not in destacados]
     i = next((n for n, x in enumerate(dias) if x >= day), len(dias) - 1) if dias else 0
     tira = dias[max(0, i - 3):i + 4]
     anterior = next((x for x in reversed(dias) if x < day), None)
     siguiente = next((x for x in dias if x > day), None)
     return render_template("home.html", day=day, tira=tira, anterior=anterior, siguiente=siguiente,
-                           datos=datos, estado=estado, liga=liga, q=request.args.get("q", ""),
+                           datos=datos, destacados=destacados, estado=estado, liga=liga, q=request.args.get("q", ""),
                            meta=catalogo.meta(), hoy=datetime.now(LIMA).date().isoformat())
 
 
@@ -128,6 +142,8 @@ def detail(match_id):
             return redirect(url_for("detail", match_id=vigente, **request.args), 301)
         abort(404)
     tab = request.args.get("tab", "resumen")
+    if tab == "probabilidades":
+        return redirect(url_for("detail", match_id=match_id, tab="ia", _anchor="probabilidades"), 301)
     if tab not in PESTANAS:
         tab = "resumen"
     pick, locked = seleccion(g.db, match_id, g.pro)
@@ -142,7 +158,7 @@ def leagues():
 
 @app.get("/liga/<int:liga_id>")
 def league(liga_id):
-    data = catalogo.liga(cat(), liga_id, g.visible)
+    data = catalogo.liga(cat(), liga_id, g.visible, request.args.get("temporada"))
     if not data:
         abort(404)
     return render_template("liga.html", l=data)
@@ -150,7 +166,7 @@ def league(liga_id):
 
 @app.get("/equipo/<int:equipo_id>")
 def team(equipo_id):
-    data = catalogo.equipo(cat(), equipo_id, g.visible)
+    data = catalogo.equipo(cat(), equipo_id, g.visible, request.args.get("temporada"))
     if not data:
         abort(404)
     return render_template("equipo.html", t=data)

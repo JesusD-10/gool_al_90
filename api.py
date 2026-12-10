@@ -140,13 +140,13 @@ def ligas():
 
 @api.get("/ligas/<int:liga_id>")
 def liga(liga_id):
-    datos = catalogo.liga(cat(), liga_id, g.visible)
+    datos = catalogo.liga(cat(), liga_id, g.visible, request.args.get("temporada"))
     return jsonify(datos) if datos else error(404, "Liga no encontrada.")
 
 
 @api.get("/equipos/<int:equipo_id>")
 def equipo(equipo_id):
-    datos = catalogo.equipo(cat(), equipo_id, g.visible)
+    datos = catalogo.equipo(cat(), equipo_id, g.visible, request.args.get("temporada"))
     return jsonify(datos) if datos else error(404, "Equipo no encontrado.")
 
 

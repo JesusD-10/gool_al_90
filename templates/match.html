@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import logo, barra, racha, tabla_forma, clasificacion, goles %}
+{% from "_macros.html" import icono, logo, barra, racha, tabla_forma, clasificacion, goles %}
 {% block title %}{{ m.home }} vs. {{ m.away }}{% endblock %}
 {% block main %}
 <a class="back" href="/?fecha={{ m.date }}">‹ Partidos del {{ m.date|dia }}</a>
@@ -7,17 +7,17 @@
   <div class="meta"><span>{% if m.leagueId %}<a href="/liga/{{ m.leagueId }}">{{ m.league }}</a>{% else %}{{ m.league }}{% endif %}{% if m.round %} · {{ m.round }}{% endif %}</span>
     <span>{{ m.date|fecha }}{% if m.kickoff %} · {{ m.kickoff|hora }}{% endif %}</span></div>
   <div class="versus">
-    <div class="side-t">{{ logo(m.homeLogo, true) }}{% if m.homeId %}<a href="/equipo/{{ m.homeId }}">{{ m.home }}</a>{% else %}{{ m.home }}{% endif %}</div>
+    <div class="side-t">{{ logo(m.homeLogo, true, m.home) }}{% if m.homeId %}<a href="/equipo/{{ m.homeId }}">{{ m.home }}</a>{% else %}{{ m.home }}{% endif %}</div>
     <div class="score"><b>{{ goles(m.homeGoals) }} – {{ goles(m.awayGoals) }}</b>
       {% if m.halfTime %}<span>Descanso {{ m.halfTime }}</span>{% endif %}<span class="stl">{{ m.statusLabel }}</span>
       {% if m.venue %}<span>{{ m.venue }}</span>{% endif %}</div>
-    <div class="side-t">{{ logo(m.awayLogo, true) }}{% if m.awayId %}<a href="/equipo/{{ m.awayId }}">{{ m.away }}</a>{% else %}{{ m.away }}{% endif %}</div>
+    <div class="side-t">{{ logo(m.awayLogo, true, m.away) }}{% if m.awayId %}<a href="/equipo/{{ m.awayId }}">{{ m.away }}</a>{% else %}{{ m.away }}{% endif %}</div>
   </div>
-  <nav class="tabs">{% for k, t in pestanas.items() %}<a href="?tab={{ k }}" {% if tab == k %}aria-current="page"{% endif %}>{{ t }}</a>{% endfor %}</nav>
 </section>
+<nav class="tabs">{% for k, t in pestanas.items() %}<a href="?tab={{ k }}" {% if tab == k %}aria-current="page"{% endif %}>{{ icono(k) }} {{ t }}{% if k == 'ia' %} <small class="pro">PRO</small>{% endif %}</a>{% endfor %}</nav>
 
 {% macro bloqueado() %}
-<div class="panel locked"><h3>🔒 Análisis exclusivo Pro</h3><p>Las probabilidades de los modelos, la red neuronal, los mercados y el stake sugerido están disponibles con la suscripción Pro.</p><a class="button" href="/cuenta">Ver planes</a></div>
+<div class="panel locked"><div aria-hidden="true" class="blur">Probabilidad local ▰▰▰ · Empate ▰▰ · Visitante ▰▰</div><h3>🔒 Análisis exclusivo Pro</h3><p>Las probabilidades de los modelos, la red neuronal, los mercados y el stake sugerido están disponibles con la suscripción Pro.</p><a class="button" href="/cuenta">Hazte Pro</a></div>
 {% endmacro %}
 {% macro sin_analisis() %}
 <div class="panel empty">No hay datos suficientes para analizar este partido: no se identificaron ambos equipos en el histórico.</div>
@@ -33,14 +33,7 @@
   </section>
   <section class="stakebox" style="margin-bottom:14px"><div class="u">{{ a.stake.stake }}<small>STAKE</small></div>
     <div><p class="eyebrow">Selección del modelo</p><h3>{{ a.stake.market }}</h3>
-    <p class="muted small">Probabilidad {{ a.stake.probability|pct(1) }} · cuota justa {{ a.stake.fairOdds|num(2) }}{% if a.stake.odds %} · mejor cuota {{ a.stake.odds|num(2) }} · ventaja {{ a.stake.edge|pct(1) }}{% endif %}. {{ a.stake.note }}</p></div></section>
-  <div class="grid2">
-    <section class="panel pad"><p class="eyebrow">Probabilidades más fuertes</p><div class="bar3">
-      {% for s in a.explanation.strong %}<div class="strong"><span>{{ s.market }}</span><b>{{ s.probability|pct }}</b></div>{% else %}<p class="muted">Ningún mercado supera el 62 %.</p>{% endfor %}</div></section>
-    <section class="panel pad"><p class="eyebrow">Claves del partido</p><p style="margin-bottom:10px">{{ a.explanation.summary }}</p>
-      <ul class="factors small">{% for f in a.explanation.factors[:4] %}<li>{{ f }}</li>{% endfor %}</ul>
-      <p style="margin-top:12px"><a href="?tab=ia" style="color:var(--red2)">Ver el análisis completo ›</a></p></section>
-  </div>
+    </div></section>
   {% elif m.analysisLocked %}{{ bloqueado() }}{% else %}{{ sin_analisis() }}{% endif %}
   {% if pick or locked %}<section class="panel pad"><p class="eyebrow">Selección del analista</p>{% if locked %}<p>Pronóstico disponible con Pro.</p>{% else %}<h3>{{ pick.mercado }}</h3><p class="muted">Stake {{ pick.stake }}/10</p><p>{{ pick.motivo }}</p>{% endif %}</section>{% endif %}
   <div class="grid2">
@@ -57,15 +50,21 @@
 {# ------------------------------------------------------------ ANÁLISIS IA #}
 {% elif tab == 'ia' %}
   {% if a %}
-  <section class="panel pad"><p class="eyebrow">Conclusión</p><h2 style="margin-bottom:8px">{{ a.explanation.summary }}</h2>
+<nav class="indices" aria-label="Índice del análisis"><a href="#conclusion">Conclusión</a> <a href="#modelos">Modelos</a> <a href="#stake">Stake</a> <a href="#probabilidades">Probabilidades de goles</a> <a href="#esperadas">Estadísticas esperadas</a> <a href="#cuotas">Cuotas y ventaja</a></nav>
+  <h2 class="subtitulo" id="conclusion">{{ icono("ia") }} Conclusión <small class="pro">PRO</small></h2>
+    <section class="panel pad"><h2 style="margin-bottom:8px">{{ a.explanation.summary }}</h2>
     <ul class="factors">{% for f in a.explanation.factors %}<li>{{ f }}</li>{% endfor %}</ul>
     {% for w in a.explanation.warnings %}<p class="warn" style="margin-top:10px">⚠ {{ w }}</p>{% endfor %}</section>
+      <section class="panel pad"><p class="eyebrow">Probabilidades más fuertes</p><div class="bar3">
+      {% for s in a.explanation.strong %}<div class="strong"><span>{{ s.market }}</span><b>{{ s.probability|pct }}</b></div>{% else %}<p class="muted">Ningún mercado supera el 62 %.</p>{% endfor %}</div></section>
+<h2 class="subtitulo" id="modelos">{{ icono("ia") }} Modelos <small class="pro">PRO</small></h2>
   <section class="panel"><div class="lg">Probabilidades por modelo (1X2)</div>
     <table><thead><tr><th>Modelo</th><th class="n">{{ m.home }}</th><th class="n">Empate</th><th class="n">{{ m.away }}</th></tr></thead><tbody>
     {% for x in a.models %}{% set mx = [x.probs.home, x.probs.draw, x.probs.away]|max %}
     <tr class="{{ 'hl' if x.id == 'neural' }}"><td><b>{{ x.name }}</b><br><span class="muted small">{{ x.description }}</span></td>
     {% for k in ['home','draw','away'] %}<td class="n {{ 'best' if x.probs[k] == mx }}">{{ x.probs[k]|pct(1) }}</td>{% endfor %}</tr>{% endfor %}
     </tbody></table></section>
+  <h2 class="subtitulo" id="stake">{{ icono("ia") }} Stake <small class="pro">PRO</small></h2>
   <div class="grid2">
     <section class="stakebox"><div class="u">{{ a.stake.stake }}<small>STAKE</small></div>
       <div><p class="eyebrow">Stake sugerido</p><h3>{{ a.stake.market }}</h3><p class="muted small">{{ a.stake.note }}</p>
@@ -78,21 +77,18 @@
       {% if a.market %}<p class="muted small" style="margin-top:10px">Mercado: {{ a.market.bookmakers }} casas, mejor cuota 1X2 {{ a.market.best[0]|num(2) }} · {{ a.market.best[1]|num(2) }} · {{ a.market.best[2]|num(2) }}.</p>{% endif %}
       <p class="muted small" style="margin-top:8px">Datos hasta el día anterior al partido. <a href="/modelos" style="color:var(--red2)">Cómo funcionan los modelos ›</a></p></section>
   </div>
-  {% elif m.analysisLocked %}{{ bloqueado() }}{% else %}{{ sin_analisis() }}{% endif %}
-
-{# ------------------------------------------------------------ PROBABILIDADES #}
-{% elif tab == 'probabilidades' %}
-  {% if a %}{% set gl = a.goals %}
+  <h2 class="subtitulo" id="probabilidades">{{ icono("ia") }} Probabilidades de goles <small class="pro">PRO</small></h2>
+  {% set gl = a.goals %}
   <div class="grid2">
     <section class="panel pad"><p class="eyebrow">Resultado (1X2) y doble oportunidad</p><div class="bar3">
       {% set mx = [a.final.home, a.final.draw, a.final.away]|max %}
       {% for k in ['home','draw','away'] %}{{ barra(etiquetas[k], a.final[k], a.final[k] == mx) }}{% endfor %}
-      {{ barra('1X · ' ~ m.home ~ ' o empate', gl.doubleChance['1X']) }}{{ barra('12 · no hay empate', gl.doubleChance['12']) }}{{ barra('X2 · ' ~ m.away ~ ' o empate', gl.doubleChance['X2']) }}
+      {{ barra('1X · ' ~ m.home ~ ' o empate', gl.doubleChance['1X'], gl.doubleChance['1X'] == gl.doubleChance.values()|max) }}{{ barra('12 · no hay empate', gl.doubleChance['12'], gl.doubleChance['12'] == gl.doubleChance.values()|max) }}{{ barra('X2 · ' ~ m.away ~ ' o empate', gl.doubleChance['X2'], gl.doubleChance['X2'] == gl.doubleChance.values()|max) }}
     </div></section>
     <section class="panel pad"><p class="eyebrow">Marcador exacto · Dixon-Coles</p>
       <div class="matrix"><div class="hd">L\V</div>{% for j in range(6) %}<div class="hd">{{ j }}</div>{% endfor %}
       {% set top = gl.matrix|map('max')|max %}
-      {% for i in range(6) %}<div class="hd">{{ i }}</div>{% for j in range(6) %}{% set v = gl.matrix[i][j] %}<div class="c" style="--a:{{ (0.08 + 0.85 * v / top)|round(2) }}">{{ (v * 100)|round(1) }}</div>{% endfor %}{% endfor %}</div>
+      {% for i in range(6) %}<div class="hd">{{ i }}</div>{% for j in range(6) %}{% set v = gl.matrix[i][j] %}<div class="c" style="--a:{{ (0.08 + 0.85 * v / top)|round(2) }}">{{ v|pct(1) }}</div>{% endfor %}{% endfor %}</div>
       <p class="muted small" style="margin-top:10px">Más probables: {% for s in gl.topScores[:5] %}<b>{{ s.score }}</b> {{ s.p|pct(1) }}{{ ' · ' if not loop.last }}{% endfor %}</p></section>
   </div>
   <div class="grid2">
@@ -103,6 +99,7 @@
       {% for x in gl.homeGoals %}<tr><td>{{ m.home }} más de {{ x.line|num }}</td><td class="n">{{ x.over|pct(1) }}</td></tr>{% endfor %}
       {% for x in gl.awayGoals %}<tr><td>{{ m.away }} más de {{ x.line|num }}</td><td class="n">{{ x.over|pct(1) }}</td></tr>{% endfor %}</tbody></table></section>
   </div>
+  <h2 class="subtitulo" id="esperadas">{{ icono("ia") }} Estadísticas esperadas <small class="pro">PRO</small></h2>
   {% set nombres = {'shots': 'Remates', 'sot': 'Remates al arco', 'corners': 'Córners', 'cards': 'Tarjetas'} %}
   {% if a.stats %}<div class="grid2">
     {% for k in ['shots','sot','corners','cards'] if a.stats[k] %}{% set s = a.stats[k] %}
@@ -111,13 +108,14 @@
       {% for x in s.lines %}<tr><td>{{ x.line|num }}</td><td class="n {{ 'best' if x.over > x.under }}">{{ x.over|pct(1) }}</td><td class="n {{ 'best' if x.under >= x.over }}">{{ x.under|pct(1) }}</td></tr>{% endfor %}</tbody></table></section>
     {% endfor %}</div>
   {% else %}<div class="panel empty">No hay estadísticas de remates, córners o tarjetas suficientes para estos equipos.</div>{% endif %}
+  <h2 class="subtitulo" id="cuotas">{{ icono("ia") }} Cuotas y ventaja <small class="pro">PRO</small></h2>
   {% if a.value %}
   <section class="panel"><div class="lg">Cuotas y ventaja <span>· mejor cuota prepartido de cada mercado</span></div>
     <table><thead><tr><th>Selección</th><th class="n">Probabilidad</th><th class="n">Cuota justa</th><th class="n">Mejor cuota</th><th class="n">Ventaja</th></tr></thead><tbody>
     {% for o in a.value[:14] %}<tr><td>{{ o.market }}</td><td class="n">{{ o.probability|pct(1) }}</td><td class="n">{{ o.fairOdds|num(2) }}</td><td class="n">{{ o.odds|num(2) }}</td>
       <td class="n {{ 'best' if 0.03 <= o.edge <= 0.35 }}">{{ '+' if o.edge > 0 }}{{ o.edge|pct(1) }}</td></tr>{% endfor %}</tbody></table>
     <p class="muted small pad">Ventaja = probabilidad × cuota − 1. Una ventaja positiva no garantiza ganancia: consulta en <a href="/modelos" style="color:var(--red2)">Modelos</a> cómo rindieron estas selecciones en partidos ya jugados.</p></section>
-  {% endif %}
+  {% else %}<p class="empty">Sin cuotas prepartido disponibles.</p>{% endif %}
   {% elif m.analysisLocked %}{{ bloqueado() }}{% else %}{{ sin_analisis() }}{% endif %}
 
 {# ------------------------------------------------------------ H2H #}
@@ -158,9 +156,14 @@
 
 {# ------------------------------------------------------------ NOTICIAS #}
 {% elif tab == 'noticias' %}
-  {% if m.news %}<section class="panel">{% for n in m.news %}
-    <a class="newsitem" href="{{ n.url }}" rel="noopener noreferrer" target="_blank"><b>{{ n.title }}</b><br><small>{{ m.home if n.team == 'home' else m.away }} · {{ n.source }} · {{ n.publishedAt|dia }}</small></a>{% endfor %}</section>
-  {% else %}<div class="panel empty">No hay noticias de estos equipos publicadas antes del partido.</div>{% endif %}
+  {% for lado in ['home','away'] %}
+  <section class="panel"><h2 class="lg">{{ icono('noticias') }} {{ m[lado] }}</h2>
+    {% for n in m.news if n.team == lado %}
+    <a class="articulo" href="{{ n.url }}" rel="noopener noreferrer" target="_blank">
+      <span class="foto">{{ logo(m[lado ~ 'Logo'], false, m[lado]) }}{% if n.image %}<img src="{{ n.image }}" loading="lazy" alt="" referrerpolicy="no-referrer" onerror="this.hidden=true">{% endif %}</span>
+      <div><small>{{ n.source }} · <time datetime="{{ n.publishedAt }}" title="{{ n.publishedAt|fecha }}">{{ n.publishedAt|relativa }}</time> · <b>{{ n.type or 'otra' }}</b></small><h3>{{ n.title }}</h3>{% if n.summary %}<p>{{ n.summary }}</p>{% endif %}</div>
+    </a>{% else %}<p class="pad muted">Sin noticias anteriores al inicio del partido.</p>{% endfor %}
+  </section>{% endfor %}
 {% endif %}
 </div>
 {% endblock %}

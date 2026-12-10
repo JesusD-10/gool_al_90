@@ -6,3 +6,6 @@ __pycache__/
 catalogo.sqlite
 *.tmp
 movil/
+
+noticias.sqlite*
+.env

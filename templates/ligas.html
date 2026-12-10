@@ -5,7 +5,7 @@
 <div class="grid2">
 {% for pais, grupo in ligas|groupby('country') %}
 <section class="panel leaguelist"><div class="lg">{{ pais }}</div>
-  {% for l in grupo %}<a href="/liga/{{ l.id }}"><span>{{ l.name }} <span class="muted small">· {{ l.season }}</span></span><span class="muted small">{{ l.matches }} partidos</span></a>{% endfor %}
+  {% for l in grupo %}<a href="/liga/{{ l.id }}"><span><b class="pais">{{ pais }}</b> {{ l.name }} <span class="muted small">· {{ l.season }}</span></span><span class="muted small">{{ l.matches }} partidos</span></a>{% endfor %}
 </section>
 {% endfor %}
 </div>

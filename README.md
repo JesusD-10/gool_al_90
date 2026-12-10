@@ -37,8 +37,8 @@ Los mercados de goles, marcador exacto, ambos anotan, remates, remates al arco, 
 ## Páginas
 
 - `/`: jornada por fecha, con filtros por liga, estado y equipo.
-- `/partido/ID`: ficha con las pestañas Resumen, Análisis IA, Probabilidades, H2H, Forma, Estadísticas, Clasificación y Noticias.
-- `/ligas`, `/liga/ID` y `/equipo/ID`: clasificación, resultados y próximos partidos.
+- `/partido/ID`: ficha con las pestañas Resumen, Análisis IA (incluye probabilidades), H2H, Forma, Estadísticas, Clasificación y Noticias.
+- `/ligas`, `/liga/ID` y `/equipo/ID`: clasificación, resultados y próximos partidos. El selector de temporada abre el archivo de resultados completos y la posición y los promedios del equipo durante esa edición.
 - `/modelos`: metodología y métricas de validación y en vivo.
 - `/cuenta`: registro, inicio de sesión y suscripción Pro.
 
@@ -82,3 +82,11 @@ El servidor solo publica archivos de `static`. En producción hacen falta almace
 ## Para agentes de IA
 
 Consulta [AGENTS.md](AGENTS.md).
+
+## Actualizar las noticias en Windows
+
+Ejecuta `python noticias.py --dias 3 --max-consultas 200 --max-ia 100` desde la raíz. Busca equipos con partidos desde hace dos días hasta el límite indicado, según la fecha de Lima. Cada consulta de búsqueda devuelve hasta diez artículos. El proceso deja seis horas de caché tras una búsqueda correcta y espacia las solicitudes al menos un segundo.
+
+Google News RSS funciona sin clave. Con `GNEWS_API_KEY` en el archivo privado `../.env`, el colector consulta GNews. Con `OPENAI_API_KEY` intenta validar el club, clasificar y resumir los titulares hasta el presupuesto indicado. Usa `--max-ia 0` para desactivar esas llamadas. La base local `noticias.sqlite` guarda enlaces e imágenes por URL. La ficha combina las noticias con las del catálogo y aplica el corte horario del partido.
+
+Para programarlo, abre **Programador de tareas → Crear tarea**. Elige la cuenta del servidor y un desencadenador diario con repetición cada seis horas. En **Iniciar un programa**, selecciona el ejecutable Python que usas para la web. En **Argumentos** escribe `noticias.py --dias 3 --max-consultas 200 --max-ia 100` y en **Iniciar en** introduce la ruta completa del repositorio. En **Configuración**, elige omitir la nueva instancia si la tarea ya está en ejecución. Consulta el historial de la tarea y el recuento del colector para verificar la primera ejecución.

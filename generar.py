@@ -958,6 +958,10 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
     CREATE INDEX partidos_local ON partidos(local_id, fecha);
     CREATE INDEX partidos_visita ON partidos(visita_id, fecha);
     CREATE TABLE clasificacion(temporada_id INTEGER, fecha TEXT, filas TEXT, PRIMARY KEY(temporada_id, fecha));
+    CREATE TABLE temporadas(id INTEGER PRIMARY KEY, liga_id INTEGER, etiqueta TEXT, inicio TEXT, fin TEXT, datos TEXT);
+    CREATE TABLE temporada_equipo(equipo_id INTEGER, temporada_id INTEGER, resumen TEXT,
+                                  PRIMARY KEY(equipo_id, temporada_id));
+    CREATE TABLE escudos(id INTEGER PRIMARY KEY, nombre TEXT, logo TEXT);
     CREATE TABLE alias(id TEXT PRIMARY KEY, partido TEXT NOT NULL);
     """)
     db.executemany("INSERT INTO alias VALUES(?,?)", [(a, e["id"]) for e in agenda for a in e["alias"] if a != e["id"]])
@@ -1064,10 +1068,30 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
                     equipos[t] = comp_id
 
     hoy = (fecha_corte + timedelta(days=1)).isoformat()
+    db.executemany("INSERT INTO escudos VALUES(?,?,?)",
+                   ((t, info["nombre"], d["logos"].get(t)) for t, info in d["equipos"].items()))
     for comp_id, temporadas in ligas.items():
         temporada = max(temporadas, key=lambda s: (max((m["fecha"] for m in ctx.por_temporada.get(s, [])),
                                                        default=""), temporadas[s]))
         comp = d["comps"][comp_id]
+        actuales = ctx.por_temporada.get(temporada, [])
+        inicio_actual = actuales[0]["fecha"] if actuales else hoy
+        anteriores = [(ms[-1]["fecha"], sid, ms) for sid, ms in ctx.por_temporada.items()
+                      if ms and ms[0]["comp"] == comp_id and ms[-1]["fecha"] < inicio_actual]
+        for fin, sid, ms in sorted(anteriores, reverse=True)[:10]:
+            corte = (date.fromisoformat(fin) + timedelta(days=1)).isoformat()
+            datos = {"standings": ctx.tabla(sid, corte), "results": [
+                {"date": m["fecha"], "homeId": m["local"], "awayId": m["visita"],
+                 "homeGoals": m["gl"], "awayGoals": m["gv"]} for m in reversed(ms)]}
+            db.execute("INSERT INTO temporadas VALUES(?,?,?,?,?,?)",
+                       (sid, comp_id, d["temporadas"][sid]["etiqueta"], ms[0]["fecha"], fin,
+                        json.dumps(datos, ensure_ascii=False, separators=(",", ":"))))
+            por_club = defaultdict(list)
+            for m in ms:
+                for t in (m["local"], m["visita"]):
+                    por_club[t].append(m)
+            db.executemany("INSERT INTO temporada_equipo VALUES(?,?,?)",
+                           ((t, sid, json.dumps(ctx.resumen_stats(t, juegos))) for t, juegos in por_club.items()))
         tabla_actual = ctx.tabla(temporada, hoy)
         if tabla_actual and (temporada, hoy) not in escritas:
             db.execute("INSERT INTO clasificacion VALUES(?,?,?)", (temporada, hoy, json.dumps(tabla_actual, ensure_ascii=False)))

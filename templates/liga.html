@@ -1,17 +1,18 @@
-{% extends "base.html" %}{% from "_macros.html" import fila, clasificacion, tabla_forma %}
+{% extends "base.html" %}{% from "_macros.html" import temporada, fila, clasificacion, tabla_forma %}
 {% block title %}{{ l.name }}{% endblock %}
 {% block main %}
 <a class="back" href="/ligas">‹ Ligas</a>
-<section class="hero" style="padding-bottom:20px"><p class="eyebrow">{{ l.country or 'Internacional' }}</p><h1 style="font-size:2rem">{{ l.name }}</h1>
+<section class="hero" style="padding-bottom:20px"><p class="pais">{{ l.country or 'Internacional' }}</p><h1 style="font-size:2rem">{{ l.name }}</h1>
   <p class="muted">Temporada {{ l.season }}</p></section>
+{{ temporada(l) }}
 <div class="tabbody">
 {% if l.standings %}
 <section class="panel"><div class="lg">Clasificación <span>· al {{ l.standingsDate|dia }}</span></div>{{ clasificacion(l.standings) }}</section>
 {% endif %}
 <div class="grid2">
-  <section class="panel"><div class="lg">Próximos partidos</div>
-    {% for p in l.upcoming[:15] %}{{ fila(p) }}{% else %}<p class="empty">No hay partidos programados en el catálogo.</p>{% endfor %}</section>
-  <section class="panel"><div class="lg">Resultados recientes</div>{{ tabla_forma(l.results[:15]) }}</section>
+  {% if not l.historical %}<section class="panel"><div class="lg">Próximos partidos</div>
+    {% for p in l.upcoming[:15] %}{{ fila(p) }}{% else %}<p class="empty">No hay partidos programados en el catálogo.</p>{% endfor %}</section>{% endif %}
+  <section class="panel"><div class="lg">{{ "Resultados de la temporada" if l.historical else "Resultados recientes" }}</div>{{ tabla_forma(l.results if l.historical else l.results[:15]) }}</section>
 </div>
 </div>
 {% endblock %}

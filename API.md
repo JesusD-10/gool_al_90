@@ -35,8 +35,8 @@ La API JSON alimenta las apps Android e iOS. La sirve el mismo proceso que la we
 | GET | `/partidos?fecha=AAAA-MM-DD&liga=ID&estado=finished\|upcoming&q=texto` | opcional | Partidos de un día con las ligas de ese día. |
 | GET | `/partidos/{id}` | opcional | Ficha completa: forma, H2H, comparativa, clasificación, noticias, estadísticas del partido y análisis. Los IDs duplicados de otros proveedores se resuelven al vigente. |
 | GET | `/ligas` | no | Ligas con partidos en el catálogo. |
-| GET | `/ligas/{id}` | opcional | Clasificación actual, resultados recientes y próximos partidos. |
-| GET | `/equipos/{id}` | opcional | Datos del equipo, posición, promedios, últimos resultados y próximos partidos. |
+| GET | `/ligas/{id}?temporada=ID` | opcional | Clasificación actual, resultados recientes y próximos partidos. |
+| GET | `/equipos/{id}?temporada=ID` | opcional | Datos del equipo, posición, promedios, últimos resultados y próximos partidos. |
 | GET | `/modelos` | no | Ventanas de entrenamiento, rho de Dixon-Coles, métricas de validación y en vivo de cada modelo y `valueBets`: rendimiento real de las selecciones con ventaja, por mercado. |
 | POST | `/registro` | no | JSON `{email, password, firstName, lastName, phone}`. Responde `201`, `409` (correo ya registrado) o `422`. |
 | POST | `/login` | no | JSON `{email, password}`. Responde `200`, `401` o `429`. |
@@ -119,3 +119,13 @@ En esos casos, la app debe mostrar la invitación a suscribirse.
 | `GOOL_CATALOGO` | Ruta de `catalogo.sqlite`, si no está junto a `app.py`. |
 
 En producción, las apps deben llamar a la API por HTTPS.
+
+## Archivo de temporadas
+
+En ligas y equipos, omitir `temporada` abre la vista actual. La respuesta incluye `seasonId`, `historical` y `seasons`, con entradas `{id, label, leagueId, league}`. Usa el ID de la entrada elegida, incluso si dos competiciones tienen la misma etiqueta. Un ID ajeno o desconocido devuelve 404. Los clubes que solo figuran en el archivo abren su última edición disponible.
+
+En una liga histórica, `results` contiene todos los marcadores en orden cronológico inverso, con fecha, equipos, escudos y goles. `standings` contiene la clasificación al cierre cuando existe. En un equipo histórico, `recent` contiene todos sus partidos de la edición, `position` su fila de clasificación y `summary` los promedios de esa temporada. En ambos casos `upcoming` está vacío.
+
+La web reúne los mercados y probabilidades en Análisis IA. Los enlaces antiguos con `?tab=probabilidades` responden 301 hacia `?tab=ia#probabilidades`. La API mantiene el objeto `analysis` bajo la misma regla Pro.
+
+Cada noticia de `news` incluye `team` (home/away), `title`, `url`, `source` y `publishedAt`. Los artículos enriquecidos también pueden incluir `image` (URL), `summary` y `type`. Solo se devuelven publicaciones anteriores al inicio. Si se desconoce la hora, se usa el inicio de ese día en Lima.

@@ -24,14 +24,15 @@
     <form action="/"><input type="hidden" name="fecha" value="{{ day }}">{% if liga %}<input type="hidden" name="liga" value="{{ liga }}">{% endif %}
       <input type="search" name="q" value="{{ q }}" placeholder="Buscar equipo" aria-label="Buscar equipo"><button>Buscar</button></form>
   </div>
+  {% if destacados %}<section class="panel destacados"><h2 class="lg">Mayor stake de la jornada</h2>{% for p in destacados %}{{ fila(p) }}{% endfor %}</section>{% endif %}
   {% for nombre, grupo in datos.matches|groupby('league') %}
   {% set p0 = grupo[0] %}
   <section class="panel">
-    <div class="lg">{% if p0.country %}<span>{{ p0.country }}:</span>{% endif %} {{ nombre }}{% if p0.leagueId %}<a href="/liga/{{ p0.leagueId }}">Clasificación ›</a>{% endif %}</div>
+    <div class="lg">{% if p0.country %}<span class="pais">{{ p0.country }}</span>{% endif %} {{ nombre }}{% if p0.leagueId %}<a href="/liga/{{ p0.leagueId }}">Clasificación ›</a>{% endif %}</div>
     {% for p in grupo %}{{ fila(p) }}{% endfor %}
   </section>
   {% else %}
-  <div class="panel empty">No hay partidos para estos filtros. <a href="/" style="color:var(--red2)">Volver a la jornada</a></div>
+  {% if not destacados %}<div class="panel empty">No hay partidos para estos filtros. <a href="/" style="color:var(--red2)">Volver a la jornada</a></div>{% endif %}
   {% endfor %}
 </section>
 </div>
