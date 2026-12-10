@@ -26,7 +26,9 @@ Gool al 90 es una web de análisis de fútbol para apuestas, con estilo Flashsco
 | `api.py` | API JSON v1 para las apps (documentada en `API.md`). |
 | `conexion.py` / `datos.py` | Acceso de solo lectura a PostgreSQL (`psql`) y a un respaldo (`pg_restore`). |
 | `templates/`, `static/estilo.css` | Interfaz: Jinja2 y CSS propio, sin frameworks. |
-| `noticias.py` / `noticias.sqlite` | Colector RSS/GNews con enriquecimiento opcional, caché por club y base local excluida de Git. |
+| `noticias.py` / `noticias.sqlite` | Colector gratuito de Google News RSS en español e inglés, con caché de seis horas por club e idioma y auditoría local por asociación. |
+| `clasificador_noticias.py` / `datos/` | Filtro de relevancia y tipo en NumPy, semillas bilingües, titulares históricos y pesos versionables. El resumen es extractivo. |
+| `revisor_claude.py` | Segundo filtro con Claude Haiku 5.5 (`claude-haiku-5-5`, clave `API_KEY_CLAUDE` del `.env`): confirma el club, corrige el tipo y escribe el resumen de lo que aceptó el modelo local. Tope `--max-ia` (100 por defecto) y caché en `noticias.sqlite` (`revision_claude`). Sin clave, se usa solo el modelo local. |
 | `privado/` | Base de cuentas, comprobantes y clave de sesión. **Nunca se sube a Git.** |
 | `catalogo.sqlite` | Archivo generado (32,7 MB en el respaldo del 8 de diciembre). **No se sube a Git**: se regenera. |
 
@@ -87,13 +89,14 @@ En el catálogo del 8 de diciembre, esas selecciones con ventaja **no han rendid
 - Para probar sin tocar las cuentas reales, usa `GOOL_DATA` con una carpeta temporal.
 - Actualiza este archivo, `README.md` y `API.md` cuando cambien.
 
-## Estado (9 de diciembre de 2026)
+## Estado (10 de diciembre de 2026)
 
 **Hecho**
 - Web en negro y rojo con jornada, ligas, equipos, ficha de 7 pestañas y página de modelos.
 - Cuentas y Pro con Yape.
 - API v1 con tokens.
 - Catálogo generado desde el respaldo del 8 de diciembre: 1.556 partidos, todos con ambos equipos enlazados y analizados; 22 ligas y 323 equipos.
+- El catálogo incluye nombres y alias históricos en `equipos.datos.names`. Las noticias RSS se evalúan con el rival y la competición del próximo partido. `noticias.py --revisar N` audita decisiones y `--reclasificar` las actualiza sin red. Con la clave de Claude, `--reclasificar` también revisa con Haiku lo que no esté en caché (gasta del tope `--max-ia`). Si cambias `INSTRUCCIONES` en `revisor_claude.py`, vacía la tabla `revision_claude` y reclasifica.
 - Archivo de 162 temporadas anteriores (53.844 resultados). En 141 hay clasificación final disponible. La web y la API permiten elegir edición por liga o equipo.
 - Cuotas de goles, ambos anotan, córners y tarjetas en 501 partidos, con la ventaja de cada selección.
 

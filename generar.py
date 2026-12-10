@@ -127,11 +127,22 @@ def cargar(fuente):
             logos[t] = (orden, f["url"])
     d["logos"] = {t: u for t, (_, u) in logos.items()}
     d["alias"] = defaultdict(set)
+    nombres = defaultdict(set)
     for f in F("team_aliases", "football_history", ["team_id", "alias"]):
         # Los alias llevan prefijos como "ITA:" o "DEU::club::" antes del nombre.
-        d["alias"][clave_nombre((f["alias"] or "").rsplit(":", 1)[-1])].add(int(f["team_id"]))
+        alias = (f["alias"] or "").rsplit(":", 1)[-1].strip()
+        equipo = int(f["team_id"])
+        d["alias"][clave_nombre(alias)].add(equipo)
+        nombres[equipo].add(alias)
     for t, e in d["equipos"].items():
         d["alias"][clave_nombre(e["nombre"])].add(t)
+        vistos = set()
+        e["names"] = []
+        for nombre in [e["nombre"], *sorted(nombres[t])]:
+            clave = unicodedata.normalize("NFKC", nombre).casefold()
+            if sum(c.isalpha() for c in nombre) >= 3 and clave not in vistos:
+                e["names"].append(nombre)
+                vistos.add(clave)
     fuentes = {f["slug"]: int(f["id"]) for f in F("sources", "football_history", ["id", "slug"])}
     utiles = {fuentes[s] for slugs in PROVEEDORES.values() for s in slugs if s in fuentes}
     d["slug_fuente"] = fuentes
@@ -1107,7 +1118,7 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
         ultimos = [ctx.fila_forma(m, t) for m in ctx.previos(t, hoy, 15)]
         db.execute("INSERT INTO equipos VALUES(?,?,?,?,?,?)", (
             t, info.get("nombre"), info.get("pais"), d["logos"].get(t), comp_id,
-            json.dumps({"city": info.get("ciudad"), "founded": info.get("fundado"), "venue": estadio.get("nombre"),
+            json.dumps({"names": info["names"], "city": info.get("ciudad"), "founded": info.get("fundado"), "venue": estadio.get("nombre"),
                         "capacity": estadio.get("capacidad"), "recent": ultimos,
                         "summary": ctx.resumen_stats(t, ctx.previos(t, hoy))}, ensure_ascii=False)))
 

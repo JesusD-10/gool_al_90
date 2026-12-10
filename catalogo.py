@@ -156,9 +156,12 @@ def noticias_partido(d):
     if ruta.exists():
         with closing(sqlite3.connect(ruta.as_uri() + "?mode=ro", uri=True)) as db:
             db.row_factory = sqlite3.Row
+            columnas = {r["name"] for r in db.execute("PRAGMA table_info(clubes)")}
+            resumen = "coalesce(clubes.resumen,noticias.resumen)" if "resumen" in columnas else "noticias.resumen"
+            tipo = "coalesce(clubes.tipo,noticias.tipo)" if "tipo" in columnas else "noticias.tipo"
             for lado in ("home", "away"):
-                consulta = """SELECT titulo AS title,url,fuente AS source,publicado AS publishedAt,
-                                     imagen AS image,resumen AS summary,tipo AS type
+                consulta = f"""SELECT titulo AS title,url,fuente AS source,publicado AS publishedAt,
+                                     imagen AS image,{resumen} AS summary,{tipo} AS type
                               FROM clubes JOIN noticias ON noticias.id=clubes.noticia_id
                               WHERE clubes.equipo_id=? AND publicado<? ORDER BY publicado DESC"""
                 filas.extend(dict(r, team=lado) for r in db.execute(consulta, (

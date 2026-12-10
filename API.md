@@ -90,7 +90,7 @@ Incluye todos los campos de la jornada y además:
 - `h2h`: `matches` (los últimos 10), `homeWins`, `draws`, `awayWins`, `avgGoals`, `btts` y `over25`.
 - `comparison.home` y `comparison.away`: promedios de los últimos 10 partidos. Incluyen `goalsFor`, `goalsAgainst`, `shotsFor`, `sotFor`, `cornersFor`, `cardsFor`, `possFor` y `xgFor`, más las tasas `btts`, `over25` y `cleanSheets`.
 - `standings`: `date` y `rows` (clasificación antes del partido, con `group`, `position`, `team`, `points`, `form`…).
-- `news`: noticias de los equipos publicadas antes del partido.
+- `news`: noticias de los equipos publicadas antes del partido. Los artículos del colector incluyen `type` (lesión, sanción, fichaje, previa, crónica, declaraciones u otra) y `summary` (extracto de hasta 240 caracteres, que puede estar vacío).
 - `postMatchStats`: estadísticas del partido si ya terminó.
 - `analystPick` y `analystPickLocked`: selección manual del analista.
 - `analysis`, o `null` con `analysisLocked: true` si el usuario no es Pro y el cobro está activo:

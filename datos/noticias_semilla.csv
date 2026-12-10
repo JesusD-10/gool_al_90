@@ -1,0 +1,620 @@
+club,titulo,relevante,tipo
+Sevilla,El parte médico de Sevilla confirma un esguince del lateral,1,lesión
+Manchester City,El tobillo del extremo obliga a Manchester City a pedir pruebas médicas,1,lesión
+Nacional,Sutura y reposo para el central de Nacional tras un choque de cabezas,1,lesión
+Benfica,Benfica pierde a su delantero por una fractura en el pie,1,lesión
+Palmeiras,Palmeiras pierde al portero por una rotura en el gemelo,1,lesión
+Real Betis,Las pruebas de imagen en Real Betis revelan una fisura en el pie,1,lesión
+Roma,Un golpe en la rodilla aparta al capitán de Roma,1,lesión
+Inter,El capitán de Inter se entrena con una férula en la muñeca,1,lesión
+Sevilla,La rodilla del lateral de Sevilla responde bien al tratamiento,1,lesión
+Alianza Lima,El extremo de Alianza Lima tendrá que pasar por el quirófano,1,lesión
+Lille,El cirujano fija un plazo de seis meses para el punta de Lille,1,lesión
+Benfica,Operan con éxito al arquero de Benfica tras su luxación de hombro,1,lesión
+Real Madrid,La resonancia descarta una rotura muscular en Real Madrid,1,lesión
+Racing,Descartado el desgarro en el muslo del volante de Racing,1,lesión
+Roma,El parte de Roma confirma una contusión sin daño óseo,1,lesión
+Universitario,Universitario recupera a su portero tras dos semanas de baja,1,lesión
+Bayer Leverkusen,Vuelve a correr el central de Bayer Leverkusen tras el alta médica,1,lesión
+Alianza Lima,El fisioterapeuta de Alianza Lima acompaña al capitán en su primera sesión,1,lesión
+Arsenal,Alarma en Arsenal por las molestias del mediocentro,1,lesión
+Liverpool,Liverpool aplaza el regreso del lateral por molestias en el pubis,1,lesión
+Real Madrid,El nueve de Real Madrid se retira cojeando tras una entrada,1,lesión
+Brentford,El central de Brentford abandona la sesión con hielo en el tobillo,1,lesión
+Ajax,El esguince de tobillo del portero complica el viaje de Ajax,1,lesión
+Universitario,Universitario comunica dos bajas por problemas musculares,1,lesión
+Barcelona,El médico de Barcelona aplaza el regreso del nueve,1,lesión
+Lyon,El delantero de Lyon sigue con dolor al golpear el balón,1,lesión
+Arsenal,Arsenal da diez días de baja a su carrilero derecho,1,lesión
+Midtjylland,Una recaída muscular cambia el plan de Midtjylland para el domingo,1,lesión
+Copenhague,Recaída del volante de Copenhague en la cicatriz de su última lesión,1,lesión
+Brentford,Una sobrecarga deja al capitán de Brentford trabajando en el gimnasio,1,lesión
+Athletic,Athletic confirma que la lesión del extremo requiere reposo,1,lesión
+PSV,El hombro del punta de PSV precisará otra revisión,1,lesión
+Barcelona,Barcelona confirma la lesión del segundo portero durante el calentamiento,1,lesión
+Flamengo,El delantero de Flamengo inicia la rehabilitación en la piscina,1,lesión
+Porto,La recuperación del lateral de Porto entra en su fase final,1,lesión
+Midtjylland,El nueve de Midtjylland vuelve al trabajo con balón tras la fractura,1,lesión
+Bayern München,Dos bajas médicas en la última sesión de Bayern München,1,lesión
+Braga,Una gastroenteritis deja a Braga sin portero suplente,1,lesión
+Athletic,El médico de Athletic actualiza los plazos de recuperación del central,1,lesión
+Manchester City,La enfermería de Manchester City se vacía antes del derbi,1,lesión
+Nacional,Tres jugadores de Nacional reciben el alta tras sus lesiones,1,lesión
+Flamengo,Las pruebas confirman una baja de ocho semanas en Flamengo,1,lesión
+Palmeiras,Competición ratifica la sanción del capitán de Palmeiras,1,sanción
+Real Betis,Una patada sin balón le cuesta al central de Real Betis tres jornadas,1,sanción
+Bayern München,Ratificado el castigo por la roja al suplente de Bayern München,1,sanción
+Inter,Inter recurre la roja directa que vio su lateral,1,sanción
+Sevilla,El recurso de Sevilla busca convertir la expulsión en amarilla,1,sanción
+Manchester City,El vídeo acompaña la apelación de Manchester City ante el comité,1,sanción
+Lille,Quinto aviso para el central de Lille que cumplirá ciclo,1,sanción
+Benfica,Un partido de sanción para el pivote de Benfica por acumulación,1,sanción
+Palmeiras,La quinta amarilla del capitán obliga a Palmeiras a cambiar de pareja defensiva,1,sanción
+Racing,El comité reduce a un partido la suspensión en Racing,1,sanción
+Roma,Roma podrá alinear al extremo tras la suspensión cautelar del castigo,1,sanción
+Inter,El tribunal rebaja la pena impuesta al portero de Inter,1,sanción
+Bayer Leverkusen,Las amarillas dejan a Bayer Leverkusen sin su mediocentro,1,sanción
+Alianza Lima,Dos suspendidos en Alianza Lima por la tangana del túnel,1,sanción
+Lille,Lille pierde por tarjetas a su pareja de centrales,1,sanción
+Liverpool,Liverpool presenta alegaciones al acta arbitral,1,sanción
+Real Madrid,El acta abre un expediente disciplinario al capitán de Real Madrid,1,sanción
+Racing,Racing solicita que se anule la tarjeta por error de identidad,1,sanción
+Ajax,La expulsión cuesta dos jornadas al defensa de Ajax,1,sanción
+Universitario,La roja en el banquillo de Universitario tendrá consecuencias en copa,1,sanción
+Bayer Leverkusen,El auxiliar de Bayer Leverkusen recibe dos fechas de suspensión,1,sanción
+Lyon,El tribunal desestima la apelación de Lyon,1,sanción
+Arsenal,Arsenal llevará a segunda instancia la sanción de su entrenador,1,sanción
+Liverpool,El comité rechaza retirar el castigo al central de Liverpool,1,sanción
+Copenhague,Copenhague recupera al capitán tras cumplir sanción,1,sanción
+Brentford,La sanción del nueve de Brentford se cumplirá el miércoles,1,sanción
+Ajax,El extremo de Ajax queda habilitado tras cumplir las dos fechas,1,sanción
+PSV,El banquillo de PSV recibe una multa por las protestas,1,sanción
+Barcelona,Multan a Barcelona por los objetos que cayeron al área,1,sanción
+Lyon,El delegado de Lyon deberá cumplir un partido de suspensión,1,sanción
+Porto,El delantero de Porto queda suspendido por acumulación de tarjetas,1,sanción
+Midtjylland,Acumulación de cartulinas en Midtjylland a las puertas del clásico,1,sanción
+Copenhague,El lateral de Copenhague conoce el alcance de su castigo,1,sanción
+Braga,Un cierre parcial de la grada castiga a Braga,1,sanción
+Athletic,Una grada de Athletic quedará clausurada por decisión disciplinaria,1,sanción
+PSV,PSV apelará la orden de disputar un encuentro a puerta cerrada,1,sanción
+Nacional,El juez retira la segunda amarilla al portero de Nacional,1,sanción
+Flamengo,La segunda amarilla del central de Flamengo queda sin efecto,1,sanción
+Porto,El juez da la razón a Porto en el expediente por alineación indebida,1,sanción
+Real Betis,Real Betis acepta el fallo disciplinario y cierra el recurso,1,sanción
+Bayern München,Bayern München desiste de recurrir la expulsión de su técnico,1,sanción
+Braga,El comité publica las sanciones pendientes para Braga,1,sanción
+Sevilla,Sevilla ficha a un lateral zurdo hasta junio,1,fichaje
+Manchester City,El lateral firma con Manchester City y se incorpora el martes,1,fichaje
+Nacional,Nacional presenta al extremo que llega con la carta de libertad,1,fichaje
+Benfica,Un central libre pasa reconocimiento médico con Benfica,1,fichaje
+Palmeiras,El fichaje del portero de Palmeiras queda pendiente del examen médico,1,fichaje
+Real Betis,Un central zurdo acuerda los términos de su llegada a Real Betis,1,fichaje
+Roma,Roma negocia la cesión de su tercer portero,1,fichaje
+Inter,Inter pregunta por el préstamo de un delantero,1,fichaje
+Sevilla,El portero suplente de Sevilla ultima su cesión a segunda,1,fichaje
+Alianza Lima,Primer refuerzo del mercado de invierno para Alianza Lima,1,fichaje
+Lille,Un internacional llega libre para reforzar a Lille,1,fichaje
+Benfica,Benfica ficha un lateral tras quedarse sin su primera opción,1,fichaje
+Real Madrid,Real Madrid ejecuta la opción de compra del mediocentro,1,fichaje
+Racing,Pago confirmado por el pase definitivo del nueve de Racing,1,fichaje
+Roma,Roma adquiere la mitad de los derechos de su nuevo mediapunta,1,fichaje
+Universitario,El delantero firma tres temporadas con Universitario,1,fichaje
+Bayer Leverkusen,Bayer Leverkusen cierra una incorporación hasta el verano de 2029,1,fichaje
+Alianza Lima,El extremo estampa su firma en el contrato con Alianza Lima,1,fichaje
+Arsenal,Arsenal acuerda el traspaso de su extremo por ocho millones,1,fichaje
+Liverpool,Un club belga iguala la cláusula del portero de Liverpool,1,fichaje
+Real Madrid,Real Madrid vende a su mediocentro y conserva un porcentaje del próximo traspaso,1,fichaje
+Brentford,La cláusula de salida frena un fichaje de Brentford,1,fichaje
+Ajax,Ajax rechaza la primera oferta por su goleador,1,fichaje
+Universitario,La negociación por el nuevo central de Universitario entra en la recta final,1,fichaje
+Barcelona,Barcelona incorpora a un atacante procedente de segunda división,1,fichaje
+Lyon,Un punta de segunda refuerza a Lyon en calidad de cedido,1,fichaje
+Arsenal,Arsenal incorpora un lateral con experiencia internacional,1,fichaje
+Midtjylland,El nuevo guardameta de Midtjylland posa con su camiseta,1,fichaje
+Copenhague,Presentado el primer fichaje de Copenhague para la próxima campaña,1,fichaje
+Brentford,El nuevo defensa de Brentford elige el dorsal catorce,1,fichaje
+Athletic,Athletic busca un préstamo con opción de compra,1,fichaje
+PSV,Cesión con compra obligatoria para el nuevo central de PSV,1,fichaje
+Barcelona,Barcelona quiere ampliar el préstamo de su mediocentro,1,fichaje
+Flamengo,Un volante llega cedido a Flamengo hasta el final de campaña,1,fichaje
+Porto,El atacante cedido a Porto llega para la revisión médica,1,fichaje
+Midtjylland,Acuerdo para prestar al tercer portero de Midtjylland hasta junio,1,fichaje
+Bayern München,Bayern München descarta vender a su goleador en enero,1,fichaje
+Braga,Braga niega haber pactado el traspaso de su capitán,1,fichaje
+Athletic,El mercado se cierra con un solo fichaje para Athletic,1,fichaje
+Manchester City,El director deportivo de Manchester City viaja para cerrar un traspaso,1,fichaje
+Nacional,Nacional abre conversaciones con el agente de un interior,1,fichaje
+Flamengo,El secretario técnico de Flamengo confirma un principio de acuerdo por el lateral,1,fichaje
+Palmeiras,Horario y dónde ver el próximo partido de Palmeiras,1,previa
+Real Betis,Dónde seguir en directo el estreno copero de Real Betis,1,previa
+Bayern München,La televisión confirma el horario del viaje de Bayern München al sur,1,previa
+Inter,Inter ensaya con tres centrales antes de recibir al líder,1,previa
+Sevilla,Sevilla prueba una doble punta para recibir al campeón,1,previa
+Manchester City,El entrenador de Manchester City medita adelantar la línea antes del partido,1,previa
+Lille,Posible alineación de Lille en la vuelta de la eliminatoria,1,previa
+Benfica,Posibles titulares de Benfica para el duelo a puerta cerrada,1,previa
+Palmeiras,La previa de Palmeiras deja abierta la elección del delantero,1,previa
+Racing,Racing visita al colista con el lateral recuperado,1,previa
+Roma,Roma visita al líder en busca de su primera victoria fuera,1,previa
+Inter,Así llega Inter al primer cruce de la copa,1,previa
+Bayer Leverkusen,Las claves tácticas de Bayer Leverkusen para el partido del sábado,1,previa
+Alianza Lima,El juego aéreo centra la preparación de Alianza Lima para el sábado,1,previa
+Lille,Las claves del cruce de Lille ante un rival que apenas concede ocasiones,1,previa
+Liverpool,Convocatoria de Liverpool para la salida más larga del curso,1,previa
+Real Madrid,Real Madrid cita a tres porteros para la ida de semifinales,1,previa
+Racing,Convocatoria de Racing para la jornada de entre semana,1,previa
+Ajax,El once probable de Ajax para una noche de copa,1,previa
+Universitario,Dos laterales compiten por un puesto en el once de Universitario,1,previa
+Bayer Leverkusen,La probable formación de Bayer Leverkusen para recibir al campeón,1,previa
+Lyon,Qué necesita Lyon para clasificarse en la última jornada,1,previa
+Arsenal,Las cuentas de Arsenal antes de la última fecha del grupo,1,previa
+Liverpool,Liverpool necesita ganar por dos goles para alcanzar la final,1,previa
+Copenhague,Copenhague recibe al campeón con la defensa bajo mínimos,1,previa
+Brentford,Brentford recibe a un rival que encadena cinco partidos sin perder,1,previa
+Ajax,El invicto visitante mide la fortaleza de Ajax como local,1,previa
+PSV,La previa del derbi encuentra a PSV en zona europea,1,previa
+Barcelona,El derbi llega con Barcelona a un punto de los puestos de ascenso,1,previa
+Lyon,La previa del clásico enfrenta a Lyon con su mejor visitante,1,previa
+Porto,Porto prepara el duelo del domingo a puerta cerrada,1,previa
+Midtjylland,Midtjylland oculta sus últimas pruebas antes de la semifinal,1,previa
+Copenhague,Día de pizarra en Copenhague para preparar la salida del viernes,1,previa
+Braga,Dos incógnitas en el ataque de Braga a un día del encuentro,1,previa
+Athletic,El ataque de Athletic concentra las dudas de la jornada,1,previa
+PSV,Una plaza libre en el centro del campo de PSV antes del clásico,1,previa
+Nacional,La presión alta del rival condiciona el plan inicial de Nacional,1,previa
+Flamengo,Flamengo prepara una salida larga para superar la presión rival,1,previa
+Porto,La estrategia a balón parado puede decidir el cruce de Porto,1,previa
+Real Betis,Todo listo en Real Betis para la ida de cuartos de final,1,previa
+Bayern München,Guía del partido de Bayern München con hora local y posibles titulares,1,previa
+Braga,Braga recibe al subcampeón en la apertura de cuartos,1,previa
+Sevilla,Sevilla remonta en el descuento con un doblete del capitán,1,crónica
+Manchester City,Dos cabezazos permiten a Manchester City darle vuelta al partido,1,crónica
+Nacional,Nacional remontó en cinco minutos un encuentro que parecía perdido,1,crónica
+Benfica,Un gol de cabeza da la victoria a Benfica en casa,1,crónica
+Palmeiras,Palmeiras suma los tres puntos con un zurdazo desde fuera del área,1,crónica
+Real Betis,Una falta directa decide el triunfo de Real Betis ante su público,1,crónica
+Roma,Roma empata sin goles pese a lanzar dos veces al palo,1,crónica
+Inter,Tablas sin goles para Inter tras estrellar un remate en cada palo,1,crónica
+Sevilla,Sevilla empata fuera con una parada clave en el descuento,1,crónica
+Alianza Lima,El portero sostiene el triunfo de Alianza Lima en los penaltis,1,crónica
+Lille,Lille se clasifica por penaltis con tres atajadas de su arquero,1,crónica
+Benfica,El quinto lanzamiento condena a Benfica en una tanda interminable,1,crónica
+Real Madrid,Real Madrid cayó por la mínima tras una pérdida en la salida,1,crónica
+Racing,Una pérdida en la frontal provoca la derrota de Racing,1,crónica
+Roma,Roma cayó en casa tras recibir un gol en propia puerta,1,crónica
+Universitario,Una volea en el añadido rescata un punto para Universitario,1,crónica
+Bayer Leverkusen,El nueve de Bayer Leverkusen iguala de chilena cuando ya se jugaba el añadido,1,crónica
+Alianza Lima,Un disparo desviado salva la noche de Alianza Lima,1,crónica
+Arsenal,Arsenal goleó al líder y salió del descenso,1,crónica
+Liverpool,Liverpool sale del último puesto tras vencer por tres goles,1,crónica
+Real Madrid,Goleada de Real Madrid con cuatro anotadores distintos,1,crónica
+Brentford,El larguero niega a Brentford el empate en la última jugada,1,crónica
+Ajax,Un penalti al palo priva a Ajax de los tres puntos,1,crónica
+Universitario,Universitario se quedó sin tiempo después del empate visitante,1,crónica
+Barcelona,Barcelona venció por dos goles en una segunda parte de dominio,1,crónica
+Lyon,Lyon venció por un gol tras jugar media hora en inferioridad,1,crónica
+Arsenal,El líder cede los puntos en casa de Arsenal,1,crónica
+Midtjylland,La crónica del triunfo de Midtjylland bajo la lluvia,1,crónica
+Copenhague,Bajo el aguacero Copenhague ganó por la mínima con un gol tempranero,1,crónica
+Brentford,Una salida rápida de Brentford resuelve un duelo cerrado,1,crónica
+Athletic,Athletic se despide de la copa tras caer en la prórroga,1,crónica
+PSV,PSV quedó fuera tras recibir el segundo tanto en la prórroga,1,crónica
+Barcelona,El suplente de Barcelona marcó el gol de la clasificación,1,crónica
+Flamengo,Doblete del nueve en la victoria visitante de Flamengo,1,crónica
+Porto,Un doblete del mediapunta sostiene el triunfo de Porto,1,crónica
+Midtjylland,Midtjylland derrota al colista con dos goles antes del descanso,1,crónica
+Bayern München,Bayern München iguala el marcador de penalti y acaba con diez,1,crónica
+Braga,Braga rescata el empate desde los once metros,1,crónica
+Athletic,Punto de Athletic en un partido con dos expulsiones,1,crónica
+Manchester City,Una contra fulminante resuelve el partido para Manchester City,1,crónica
+Nacional,El contraataque final premia la insistencia de Nacional,1,crónica
+Flamengo,Flamengo rompe la racha visitante con un remate de tacón,1,crónica
+Palmeiras,El entrenador de Palmeiras admite que el empate le sabe a poco,1,declaraciones
+Real Betis,El capitán de Real Betis admite que el cansancio pesó en el tramo final,1,declaraciones
+Bayern München,"«Regalamos el primer tiempo», reconoce el técnico de Bayern München",1,declaraciones
+Inter,El capitán de Inter explica el gesto que dedicó a la grada,1,declaraciones
+Sevilla,El extremo cuenta por qué besó el escudo de Sevilla,1,declaraciones
+Manchester City,El capitán de Manchester City explica su conversación con el árbitro,1,declaraciones
+Lille,"«Podemos jugar mejor», dice el portero de Lille",1,declaraciones
+Benfica,"«Hay que defender desde arriba», dice el nueve de Benfica",1,declaraciones
+Palmeiras,El arquero de Palmeiras asegura que esperaba el lanzamiento al centro,1,declaraciones
+Racing,El técnico de Racing asegura que mantendrá la defensa de cuatro,1,declaraciones
+Roma,El entrenador de Roma insiste en su apuesta por los dos puntas,1,declaraciones
+Inter,Inter mantendrá el dibujo según explicó el técnico en la radio,1,declaraciones
+Bayer Leverkusen,El goleador de Bayer Leverkusen habla de su sequía en una entrevista,1,declaraciones
+Alianza Lima,El goleador de Alianza Lima confiesa que dejó de mirar las estadísticas,1,declaraciones
+Lille,Una entrevista al central de Lille revela cómo prepara cada marcaje,1,declaraciones
+Liverpool,El presidente de Liverpool niega contactos con otro entrenador,1,declaraciones
+Real Madrid,El presidente de Real Madrid afirma que el técnico tiene su confianza,1,declaraciones
+Racing,El director de Racing desmiente contactos con el portero rival,1,declaraciones
+Ajax,"«Me quedaría toda la vida», confiesa el canterano de Ajax",1,declaraciones
+Universitario,"«Aquí aprendí a competir», recuerda el lateral de Universitario",1,declaraciones
+Bayer Leverkusen,El guardameta de Bayer Leverkusen habla de su primera llamada internacional,1,declaraciones
+Lyon,El lateral de Lyon reconoce que llegó tarde al cruce,1,declaraciones
+Arsenal,El defensa de Arsenal reconoce que perdió la marca en el córner,1,declaraciones
+Liverpool,El entrenador de Liverpool admite que tardó demasiado en hacer cambios,1,declaraciones
+Copenhague,En rueda de prensa el técnico de Copenhague pide paciencia,1,declaraciones
+Brentford,Desde la sala de prensa el técnico de Brentford pide mayor concentración,1,declaraciones
+Ajax,El capitán de Ajax reclama calma tras la segunda derrota,1,declaraciones
+PSV,El vestuario de PSV alza la voz por el estado del césped,1,declaraciones
+Barcelona,La plantilla de Barcelona critica públicamente el estado del vestuario,1,declaraciones
+Lyon,El portero de Lyon pide que se revise el césped antes del domingo,1,declaraciones
+Porto,"«Nos faltó calma con balón», afirma el mediocentro de Porto",1,declaraciones
+Midtjylland,"«No supimos cerrar el partido», admite el central de Midtjylland",1,declaraciones
+Copenhague,El mediocentro de Copenhague explica por qué pide siempre el balón,1,declaraciones
+Braga,El entrenador de Braga explica por qué cambió al capitán,1,declaraciones
+Athletic,El míster de Athletic defiende su decisión de cambiar al nueve,1,declaraciones
+PSV,El ayudante de PSV habla del trabajo que apenas se ve,1,declaraciones
+Nacional,El arquero de Nacional admite su error ante los micrófonos,1,declaraciones
+Flamengo,El arquero de Flamengo reconoce que calculó mal la salida,1,declaraciones
+Porto,El técnico de Porto explica su protesta tras el gol anulado,1,declaraciones
+Real Betis,El delantero de Real Betis dedica el gol a su padre,1,declaraciones
+Bayern München,El atacante de Bayern München dedica la victoria a quienes lo acompañaron en la lesión,1,declaraciones
+Braga,"«Quiero volver a jugar por la banda», confiesa el nueve de Braga",1,declaraciones
+Sevilla,Sevilla abre la renovación de abonos el lunes,1,otra
+Manchester City,Manchester City amplía tres días el plazo de renovación de abonos,1,otra
+Nacional,Los socios de Nacional podrán cambiar de asiento a partir del martes,1,otra
+Benfica,El estadio de Benfica tendrá nueva iluminación,1,otra
+Palmeiras,Las obras del estadio de Palmeiras entran en la fase de iluminación,1,otra
+Real Betis,Real Betis estrena paneles solares en su ciudad deportiva,1,otra
+Roma,Los socios de Roma aprueban las cuentas anuales,1,otra
+Inter,La junta de Inter publica el resultado de la auditoría,1,otra
+Sevilla,Las cuentas de Sevilla reciben el respaldo de la mayoría de socios,1,otra
+Alianza Lima,Alianza Lima modifica el acceso visitante por obras,1,otra
+Lille,Nuevo recorrido de acceso para la afición visitante de Lille,1,otra
+Benfica,Benfica habilita otra puerta de salida durante las obras,1,otra
+Real Madrid,La asamblea de Real Madrid votará la ampliación de capital,1,otra
+Racing,Los accionistas de Racing debatirán una ampliación de capital,1,otra
+Roma,La junta electoral de Roma proclama dos candidaturas,1,otra
+Universitario,Universitario presenta la camiseta que estrenará en primavera,1,otra
+Bayer Leverkusen,La equipación visitante de Bayer Leverkusen recupera los colores del centenario,1,otra
+Alianza Lima,Alianza Lima pone a la venta la nueva camiseta en su tienda oficial,1,otra
+Arsenal,La afición de Arsenal agota las entradas de la grada visitante,1,otra
+Liverpool,Las localidades para el fondo norte de Liverpool se agotan en una hora,1,otra
+Real Madrid,La hinchada de Real Madrid prepara un mosaico para la despedida del capitán,1,otra
+Brentford,Brentford homenajeará a su primer capitán profesional,1,otra
+Ajax,Ajax dará el nombre de su fundador al campo de entrenamiento,1,otra
+Universitario,El archivo de Universitario recibe las primeras botas de su antiguo portero,1,otra
+Barcelona,El museo de Barcelona recibe una colección de programas antiguos,1,otra
+Lyon,Una exposición repasa los viajes en tren de Lyon,1,otra
+Arsenal,Los socios de Arsenal donan fotografías para el aniversario,1,otra
+Midtjylland,Midtjylland inaugura un campo de entrenamiento con césped natural,1,otra
+Copenhague,Copenhague instala un nuevo sistema de riego en el campo auxiliar,1,otra
+Brentford,El campo principal de Brentford tendrá calefacción bajo el césped,1,otra
+Athletic,Las peñas de Athletic organizan el viaje en autobús,1,otra
+PSV,Las peñas de PSV habilitan un segundo autobús para el domingo,1,otra
+Barcelona,El club de seguidores de Barcelona obtiene entradas adicionales,1,otra
+Flamengo,Flamengo cambia el horario de atención al socio,1,otra
+Porto,La oficina de Porto atenderá por turnos durante la campaña de abonos,1,otra
+Midtjylland,Midtjylland extiende hasta el viernes la recogida de carnés,1,otra
+Bayern München,La taquilla de Bayern München abre una segunda ventanilla,1,otra
+Braga,El estadio de Braga incorpora una ventanilla accesible,1,otra
+Athletic,Athletic prueba nuevos lectores de entradas en la tribuna,1,otra
+Manchester City,Manchester City tramita la licencia para cubrir la tribuna,1,otra
+Nacional,Nacional recibe permiso municipal para renovar los vestuarios,1,otra
+Flamengo,El ayuntamiento aprueba la ampliación del estadio de Flamengo,1,otra
+Palmeiras,La sección de baloncesto de Palmeiras remonta tras el descanso,0,otra
+Real Betis,El pívot de Real Betis decide el clásico de baloncesto,0,otra
+Bayern München,Bayern München presenta a un base estadounidense para su equipo de baloncesto,0,otra
+Inter,Inter domina el rebote en su partido de basket,0,otra
+Sevilla,El basket de Sevilla suma otro triunfo tras la prórroga,0,otra
+Manchester City,Dos triples seguidos le dan a Manchester City el pase a la final de basket,0,otra
+Lille,El equipo femenino de Lille ficha a una portera,0,otra
+Benfica,La capitana de Benfica levanta la copa de fútbol femenino,0,otra
+Palmeiras,El equipo femenino de Palmeiras viaja con dos porteras,0,otra
+Racing,Racing se juega el título de la Liga F el sábado,0,otra
+Roma,Debut de Roma en la nueva temporada de Liga F,0,otra
+Inter,La Liga F adelanta al viernes la visita de Inter,0,otra
+Bayer Leverkusen,La escuadra femenil de Bayer Leverkusen presenta a su nueva capitana,0,otra
+Alianza Lima,El equipo femenil de Alianza Lima incorpora una delantera,0,otra
+Lille,La goleadora de Lille recibe el premio al fútbol femenil,0,otra
+Liverpool,El juvenil de Liverpool cae en cuartos por penaltis,0,otra
+Real Madrid,Un juvenil de Real Madrid marca cuatro goles en el torneo escolar,0,otra
+Racing,El juvenil de Racing estrena una pareja de centrales,0,otra
+Ajax,La filial de Ajax busca campo para la próxima temporada,0,otra
+Universitario,El filial de Universitario se acerca al ascenso de categoría,0,otra
+Bayer Leverkusen,El capitán del filial de Bayer Leverkusen renueva por una temporada,0,otra
+Lyon,Lyon B estrena técnico tras el descenso,0,otra
+Arsenal,Arsenal B disputará la promoción en campo neutral,0,otra
+Liverpool,El delantero de Liverpool B decide el duelo de reservas,0,otra
+Copenhague,El torneo sub-19 premia al capitán de Copenhague,0,otra
+Brentford,Brentford sub-19 cierra la fase de grupos con empate,0,otra
+Ajax,La selección sub-17 convoca a dos promesas de Ajax,0,otra
+PSV,PSV sub-21 gana una final que se decidió en la prórroga,0,otra
+Barcelona,Barcelona sub-21 viaja al torneo de verano,0,otra
+Lyon,Un gol en propia puerta elimina al sub-21 de Lyon,0,otra
+Porto,El equipo de futsal de Porto se impone en el pabellón,0,otra
+Midtjylland,Midtjylland alcanza la semifinal del torneo de futsal,0,otra
+Copenhague,El goleador de Copenhague recibe el premio al mejor pívot de fútbol sala,0,otra
+Braga,Braga confirma un refuerzo para su sección de balonmano,0,otra
+Athletic,Athletic domina la liga de balonmano con defensa adelantada,0,otra
+PSV,El portero de balonmano de PSV se luce desde los siete metros,0,otra
+Nacional,Un torneo de tenis ocupa el complejo de Nacional,0,otra
+Flamengo,Las pistas de tenis de Flamengo albergan un torneo de dobles,0,otra
+Porto,El capitán de tenis de Porto vuelve al circuito local,0,otra
+Real Betis,La camiseta de Real Betis llega a Ultimate Team esta semana,0,otra
+Bayern München,La equipación clásica de Bayern München aparece en EA FC,0,otra
+Braga,Un jugador consigue toda la plantilla de Braga en FIFA 24,0,otra
+Sevilla,El campeón de eSports elige a Sevilla en la final,0,otra
+Manchester City,El representante de Manchester City alcanza la final de eSports,0,otra
+Nacional,Nacional incorpora un entrenador para su sección de eSports,0,otra
+Benfica,El modo carrera de FIFA 23 incorpora el estadio de Benfica,0,otra
+Palmeiras,El nuevo parche de EA Sports FC cambia el escudo de Palmeiras,0,otra
+Real Betis,El torneo de FIFA 22 reúne a seguidores de Real Betis,0,otra
+Roma,Un exjugador de Roma abre un restaurante en la costa,0,otra
+Inter,Un exjugador de Inter dirige ahora un viñedo familiar,0,otra
+Sevilla,El exjugador de Sevilla gana un premio de cocina,0,otra
+Alianza Lima,La cantante recuerda su paso por el estadio de Alianza Lima,0,otra
+Lille,La cantante recuerda su paso por la ciudad de Lille durante la gira,0,otra
+Benfica,El artista posa con una bufanda de Benfica en la portada de su disco,0,otra
+Real Madrid,Un antiguo jugador de Real Madrid gana un concurso televisivo,0,otra
+Racing,Un antiguo jugador de Racing estrena un programa sobre viajes,0,otra
+Roma,El antiguo jugador de Roma venderá su colección de coches,0,otra
+Universitario,El actor luce una camiseta de colección de Universitario en el estreno,0,otra
+Bayer Leverkusen,Subastan una camiseta de colección de Bayer Leverkusen usada en un rodaje,0,otra
+Alianza Lima,Un diseñador muestra su colección de bufandas de Alianza Lima,0,otra
+Arsenal,La actriz menciona a Arsenal al recordar su infancia,0,otra
+Liverpool,El actor menciona a Liverpool en una entrevista sobre cine,0,otra
+Real Madrid,La actriz confiesa que guardaba un póster de Real Madrid en su habitación,0,otra
+Brentford,El chef compara con Brentford a los finalistas de su concurso,0,otra
+Ajax,El presentador compara con Ajax a su equipo de cocina,0,otra
+Universitario,El director teatral menciona a Universitario al hablar de improvisación,0,otra
+Barcelona,La subasta incluye una bufanda de Barcelona de hace una década,0,otra
+Lyon,Un mercadillo vende entradas de Lyon de hace una década,0,otra
+Arsenal,Un sello de correos recuerda una gira de Arsenal hace una década,0,otra
+Midtjylland,El tenista habla de Midtjylland durante su presentación en el circuito,0,otra
+Copenhague,La estrella del tenis recuerda un saque de honor con Copenhague,0,otra
+Brentford,El jugador de tenis se fotografía con un gorro de Brentford,0,otra
+Athletic,El ex técnico de Athletic asume la dirección de una academia,0,otra
+PSV,El ex técnico de PSV firma su libro en la feria,0,otra
+Barcelona,El ex técnico de Barcelona inaugura una escuela de entrenadores,0,otra
+Flamengo,Flamengo aparece de pasada en el documental del barrio,0,otra
+Porto,Una película menciona a Porto en los créditos finales,0,otra
+Midtjylland,El nombre de Midtjylland aparece de pasada en una novela policial,0,otra
+Bayern München,Nueva línea de tranvía hasta la plaza central,0,otra
+Braga,El metro amplía el servicio al barrio universitario,0,otra
+Athletic,La nueva estación abrirá después de las fiestas,0,otra
+Manchester City,La selección presenta el balón oficial del torneo continental,0,otra
+Nacional,Balón nuevo para el torneo de selecciones regionales,0,otra
+Flamengo,La federación sortea los grupos del campeonato escolar,0,otra
+Palmeiras,Un festival cambia de sede por la previsión de lluvia,0,otra
+Real Betis,Los puestos de comida volverán al parque el sábado,0,otra
+Bayern München,El festival de cine traslada las proyecciones al polideportivo,0,otra
+Inter,El alcalde anuncia obras en la estación del norte,0,otra
+Sevilla,El concejo autoriza reparar el paso peatonal,0,otra
+Manchester City,La municipalidad abre un concurso para el diseño de una plaza,0,otra
+Lille,Baloncesto europeo anuncia las fechas de la final,0,otra
+Benfica,La final de la NBA cambia de horario,0,otra
+Palmeiras,La ACB anuncia sus premios individuales,0,otra
+Racing,Universidades públicas disputarán la copa de vóley,0,otra
+Roma,Un club de vóley universitario prepara la final regional,0,otra
+Inter,La pareja de vóley playa consigue plaza para el torneo,0,otra
+Bayer Leverkusen,La selección juvenil abre las inscripciones para el campus,0,otra
+Alianza Lima,Las pruebas de acceso al campus se aplazan por lluvia,0,otra
+Lille,El campus de verano ofrece clases para entrenadores,0,otra
+Liverpool,El mercado de invierno del fútbol sala bate su récord,0,otra
+Real Madrid,Dos pívots cambian de equipo en la liga de futsal,0,otra
+Racing,La selección de fútbol sala presenta su convocatoria,0,otra
+Ajax,El registro municipal publica el nuevo aforo del teatro,0,otra
+Universitario,El museo de arte abre una sala para exposiciones temporales,0,otra
+Bayer Leverkusen,La alcaldía licita las obras del teatro municipal,0,otra
+Lyon,La liga de videojuegos cambia las reglas de su torneo,0,otra
+Arsenal,La liga de videojuegos incorpora un mapa costero,0,otra
+Liverpool,Los organizadores del torneo virtual publican el calendario,0,otra
+Lyon,Lyon lose their captain to a hamstring injury,1,lesión
+Arsenal,A hamstring tear sidelines the Arsenal right back for six weeks,1,lesión
+Liverpool,The Liverpool midfielder limps out of training with a thigh injury,1,lesión
+Copenhague,Ankle surgery rules out the Copenhague winger until March,1,lesión
+Brentford,The Brentford winger needs a second scan on his ankle,1,lesión
+Ajax,Ajax confirm a stress fracture in their captain's foot,1,lesión
+PSV,PSV keeper back on grass after knee injury,1,lesión
+Barcelona,The Barcelona number nine returns to training after knee surgery,1,lesión
+Lyon,Doctors clear the Lyon full back to resume running,1,lesión
+Porto,Medical tests reveal a fractured toe for the Porto striker,1,lesión
+Midtjylland,A shoulder injury forces Midtjylland to change keepers,1,lesión
+Copenhague,A broken wrist keeps the Copenhague defender out of the cup tie,1,lesión
+Braga,Braga appeal against their captain's red card,1,sanción
+Athletic,Athletic challenge a straight red shown in added time,1,sanción
+PSV,The appeals panel reviews the sending off of the PSV keeper,1,sanción
+Nacional,Two match ban for the Nacional defender after tunnel incident,1,sanción
+Flamengo,The Flamengo captain receives a three game suspension,1,sanción
+Porto,A one match ban rules out the Porto winger on Saturday,1,sanción
+Real Betis,Real Betis midfielder suspended for the trip south,1,sanción
+Bayern München,A fifth booking costs the Bayern München striker his place in the derby,1,sanción
+Braga,Braga must do without their suspended centre back,1,sanción
+Sevilla,Disciplinary panel upholds fine against Sevilla,1,sanción
+Manchester City,The league fines Manchester City over protests in the tunnel,1,sanción
+Nacional,Nacional request a written ruling on the disciplinary charge,1,sanción
+Benfica,Benfica signs a left back on a three year deal,1,fichaje
+Palmeiras,Palmeiras signs a keeper after a successful trial,1,fichaje
+Real Betis,A two year deal brings a new striker to Real Betis,1,fichaje
+Roma,Transfer talks bring the young keeper to Roma,1,fichaje
+Inter,Inter agree a fee for their first summer signing,1,fichaje
+Sevilla,The Sevilla midfielder completes his transfer abroad,1,fichaje
+Alianza Lima,Alianza Lima land a winger on loan until June,1,fichaje
+Lille,Loan deal takes the Lille winger to the second tier,1,fichaje
+Benfica,Benfica secure a season long loan for a teenage defender,1,fichaje
+Real Madrid,The new Real Madrid striker completes his medical,1,fichaje
+Racing,A medical is the final step in the transfer to Racing,1,fichaje
+Roma,Roma unveil a left footed centre back at the training ground,1,fichaje
+Universitario,Universitario preview ahead of Sunday's cup tie,1,previa
+Bayer Leverkusen,Cup preview finds Bayer Leverkusen weighing up a change of shape,1,previa
+Alianza Lima,Three decisions facing Alianza Lima ahead of their trip north,1,previa
+Arsenal,Predicted line up as Arsenal prepare to face the leaders,1,previa
+Liverpool,Who starts in goal for Liverpool on Sunday?,1,previa
+Real Madrid,Likely line up for Real Madrid as the second leg approaches,1,previa
+Brentford,Kick off time and team news for Brentford on Saturday,1,previa
+Ajax,Where to watch the Ajax match on Friday night,1,previa
+Universitario,Universitario face an early kick off after the international break,1,previa
+Barcelona,What Barcelona need from their final group game,1,previa
+Lyon,The permutations for Lyon ahead of the group decider,1,previa
+Arsenal,Arsenal need two goals to keep their cup hopes alive,1,previa
+Midtjylland,Late winner sends Midtjylland through to the final,1,crónica
+Copenhague,A late header puts Copenhague into the last four,1,crónica
+Brentford,Stoppage time strike seals the points for Brentford,1,crónica
+Athletic,Athletic draw away after missing a second half penalty,1,crónica
+PSV,PSV share the points after a disputed equaliser,1,crónica
+Barcelona,The Barcelona keeper saves twice in a goalless draw,1,crónica
+Flamengo,A stoppage time equaliser rescues Flamengo,1,crónica
+Porto,Porto come from behind as the substitute scores with his first touch,1,crónica
+Midtjylland,A deflected shot denies Midtjylland victory at the death,1,crónica
+Bayern München,Bayern München beats the champions with two headers after the break,1,crónica
+Braga,Braga survive a late scare to beat the league leaders,1,crónica
+Athletic,A first half hat trick earns Athletic a comfortable away win,1,crónica
+Manchester City,The Manchester City captain admits the team lost focus,1,declaraciones
+Nacional,The Nacional captain says a point was a fair return,1,declaraciones
+Flamengo,The Flamengo keeper admits he misjudged the flight of the cross,1,declaraciones
+Palmeiras,Palmeiras boss says his side deserved a point,1,declaraciones
+Real Betis,The Real Betis manager explains why he withdrew his captain,1,declaraciones
+Bayern München,We owed the fans a response says the Bayern München striker,1,declaraciones
+Inter,The Inter goalkeeper explains his decision to stay,1,declaraciones
+Sevilla,The Sevilla winger opens up about his first start in an interview,1,declaraciones
+Manchester City,The Manchester City director insists the dressing room is united,1,declaraciones
+Lille,We will press higher insists the Lille coach,1,declaraciones
+Benfica,The Benfica coach calls for patience at his press conference,1,declaraciones
+Palmeiras,The Palmeiras boss admits his changes came too late,1,declaraciones
+Racing,Racing open season ticket renewals on Monday,1,otra
+Roma,Roma release ticket prices for the new campaign,1,otra
+Inter,Season ticket holders at Inter get an extra week to renew,1,otra
+Bayer Leverkusen,The members of Bayer Leverkusen approve plans for a new stand,1,otra
+Alianza Lima,Alianza Lima win approval for a bigger away end,1,otra
+Lille,Supporters of Lille vote on the name of the new stand,1,otra
+Liverpool,Liverpool unveil their kit for next season,1,otra
+Real Madrid,The Real Madrid anniversary shirt goes on sale at noon,1,otra
+Racing,Racing reveal the colours for their new away kit,1,otra
+Ajax,Floodlights at Ajax will be replaced in June,1,otra
+Universitario,Universitario install a new drainage system under the pitch,1,otra
+Bayer Leverkusen,The north stand at Bayer Leverkusen will reopen in August,1,otra
+Lyon,Lyon Women reach the WSL final,0,otra
+Arsenal,A first WSL hat trick for the Arsenal captain,0,otra
+Liverpool,Liverpool Women host a cup tie under lights,0,otra
+Copenhague,The Copenhague reserves appoint a new coach,0,otra
+Brentford,The Brentford reserves win their first away match,0,otra
+Ajax,Ajax under-17 squad travel to the regional final,0,otra
+PSV,Former PSV striker opens a hotel by the coast,0,otra
+Barcelona,Former Barcelona winger releases a cookbook,0,otra
+Lyon,Former Lyon captain opens a bicycle repair shop,0,otra
+Porto,Porto under-19 keeper saves two penalties,0,otra
+Midtjylland,A late winner takes Midtjylland under-19s into the final,0,otra
+Copenhague,The Copenhague youth team play their home game on the training pitch,0,otra
+Braga,The Braga basketball team plays on a new court,0,otra
+Athletic,The Athletic basketball coach calls a timeout in overtime,0,otra
+PSV,An NBA rookie trains in a vintage PSV shirt,0,otra
+Nacional,Singer recalls wearing a vintage Nacional shirt at school,0,otra
+Flamengo,Former Flamengo mascot appears on a television quiz,0,otra
+Porto,A singer thanks Porto fans for sharing her new video,0,otra
+Real Betis,Real Betis ladies confirm a deal for an international goalkeeper,0,otra
+Bayern München,The Bayern München ladies sign a goalkeeper from abroad,0,otra
+Braga,The Braga women's team resume training after the break,0,otra
+Sevilla,The local ice rink reopens after repairs,0,otra
+Manchester City,The town hall publishes its new opening hours,0,otra
+Nacional,Repairs complete at the community swimming pool,0,otra
+Benfica,Council votes to extend the bus route,0,otra
+Palmeiras,A night bus will connect the suburbs with the station,0,otra
+Real Betis,Local councillors vote to replace the city clock,0,otra
+Roma,A new gaming patch updates the EA FC squads,0,otra
+Inter,EA FC introduces a new tournament mode,0,otra
+Sevilla,Players compete for virtual trophies in FIFA 25,0,otra
+Alianza Lima,The Alianza Lima youth team will travel to Denmark,0,otra
+Lille,A wet pitch delays the Lille youth team fixture,0,otra
+Benfica,The Benfica reserves name two trialists on the bench,0,otra
+Real Madrid,NBA star auctions a signed Real Madrid shirt,0,otra
+Racing,A basketball star wears a retro Racing kit to the airport,0,otra
+Roma,An NBA forward shows off his collection of Roma scarves,0,otra
+Liverpool,Liverpool de Montevideo empata en el debut de su entrenador,0,otra
+Liverpool,Liverpool de Montevideo anuncia el fichaje de un extremo,0,otra
+Liverpool,Liverpool de Montevideo prepara la visita al líder con dos bajas,0,otra
+Liverpool,Liverpool de Uruguay empata en el debut de su entrenador,0,otra
+Liverpool,Liverpool de Uruguay anuncia el fichaje de un extremo,0,otra
+Liverpool,Liverpool de Uruguay prepara la visita al líder con dos bajas,0,otra
+Sevilla,Sevilla Atlético empata en el debut de su entrenador,0,otra
+Sevilla,Sevilla Atlético anuncia el fichaje de un extremo,0,otra
+Sevilla,Sevilla Atlético prepara la visita al líder con dos bajas,0,otra
+Real Madrid,Real Madrid Castilla empata en el debut de su entrenador,0,otra
+Real Madrid,Real Madrid Castilla anuncia el fichaje de un extremo,0,otra
+Real Madrid,Real Madrid Castilla prepara la visita al líder con dos bajas,0,otra
+Racing,Racing Club de Avellaneda empata en el debut de su entrenador,0,otra
+Racing,Racing Club de Avellaneda anuncia el fichaje de un extremo,0,otra
+Racing,Racing Club de Avellaneda prepara la visita al líder con dos bajas,0,otra
+Racing Club,Racing de Santander empata en el debut de su entrenador,0,otra
+Racing Club,Racing de Santander anuncia el fichaje de un extremo,0,otra
+Racing Club,Racing de Santander prepara la visita al líder con dos bajas,0,otra
+Universitario,Universitario de Sucre empata en el debut de su entrenador,0,otra
+Universitario,Universitario de Sucre anuncia el fichaje de un extremo,0,otra
+Universitario,Universitario de Sucre prepara la visita al líder con dos bajas,0,otra
+Universitario,Universitario de Vinto empata en el debut de su entrenador,0,otra
+Universitario,Universitario de Vinto anuncia el fichaje de un extremo,0,otra
+Universitario,Universitario de Vinto prepara la visita al líder con dos bajas,0,otra
+Nacional,Atlético Nacional empata en el debut de su entrenador,0,otra
+Nacional,Atlético Nacional anuncia el fichaje de un extremo,0,otra
+Nacional,Atlético Nacional prepara la visita al líder con dos bajas,0,otra
+Nacional,Nacional de Madeira empata en el debut de su entrenador,0,otra
+Nacional,Nacional de Madeira anuncia el fichaje de un extremo,0,otra
+Nacional,Nacional de Madeira prepara la visita al líder con dos bajas,0,otra
+Sevilla,El Sevilla recibe al Betis con un puesto europeo en juego,1,previa
+Sevilla,La Liga anuncia el nuevo horario del Sevilla,1,previa
+Sevilla,La previa del Betis recuerda una antigua goleada ante el Sevilla,0,otra
+Liverpool,Liverpool viaja al campo del Everton sin su lateral titular,1,previa
+Liverpool,En la Premier League el Liverpool empata con un gol en propia puerta,1,crónica
+Liverpool,Former Liverpool keeper opens a shop near the Everton ground,0,otra
+Real Madrid,El Real Madrid perfila su once para la salida a Getafe,1,previa
+Real Madrid,Un penalti acerca al Real Madrid al título de La Liga,1,crónica
+Real Madrid,El Getafe recuerda un descenso que coincidió con un título del Real Madrid,0,otra
+Athletic,Athletic recupera a su delantero para recibir a Osasuna,1,previa
+Athletic,El Athletic remontó en el último cuarto de hora ante Osasuna,1,crónica
+Athletic,Un antiguo jugador del Athletic preside la peña local de Osasuna,0,otra
+Benfica,Benfica prepara la visita de Porto con la plantilla al completo,1,previa
+Benfica,Benfica pierde el liderato de la Primeira Liga tras un empate,1,crónica
+Benfica,La historia del puerto recuerda un viaje del Benfica a Porto,0,otra
+Ajax,Ajax ensaya la defensa de tres antes de medirse a PSV,1,previa
+Ajax,Ajax y PSV firman tablas en la Eredivisie,1,crónica
+Ajax,El estadio de PSV exhibe una entrada antigua del partido con Ajax,0,otra
+Flamengo,Flamengo viaja para enfrentarse a Palmeiras con dos juveniles en el once titular,1,previa
+Flamengo,Un gol de falta del Flamengo decide el duelo con Palmeiras,1,crónica
+Flamengo,Un exjugador de Flamengo abre una escuela cerca de la sede de Palmeiras,0,otra
+Alianza Lima,Alianza Lima visita a Universitario en la primera fecha de la Liga 1,1,previa
+Alianza Lima,Alianza Lima gana el clásico con un cabezazo en el descuento,1,crónica
+Alianza Lima,Un antiguo jugador de Alianza Lima presenta sus memorias en el museo de Universitario,0,otra
+Copenhague,Copenhague ensaya la presión para el choque con Midtjylland,1,previa
+Copenhague,Copenhague derrota al Midtjylland y se acerca al liderato de la Superliga,1,crónica
+Copenhague,El festival de Midtjylland exhibe una camiseta de colección de Copenhague,0,otra
+Roma,La Roma recibe al Inter con dos dudas en la zaga,1,previa
+Roma,La Roma remonta ante el Inter con un gol a balón parado,1,crónica
+Roma,El ex técnico de la Roma es homenajeado por el Inter,0,otra
+Lyon,Lyon prepara la visita de Lille en la jornada inaugural de Ligue 1,1,previa
+Lyon,Lyon y Lille empatan a dos bajo un aguacero,1,crónica
+Lyon,Una cantante recuerda su paso por Lyon durante su gira por Lille,0,otra
+Arsenal,Arsenal line up revealed ahead of Chelsea clash,1,previa
+Arsenal,Arsenal snatch late winner against Chelsea in the Premier League,1,crónica
+Arsenal,Former Arsenal defender launches a book about growing up in Chelsea,0,otra
+Manchester City,Manchester City to face Brentford under Friday night lights,1,previa
+Manchester City,Brentford beaten by Manchester City in Premier League opener,1,crónica
+Manchester City,A former Manchester City coach visits a Brentford school,0,otra
+Brentford,Brentford seek a first away win at Arsenal,1,previa
+Brentford,Brentford draw at Arsenal after going down to ten men,1,crónica
+Brentford,Former Brentford player auctions an Arsenal shirt for charity,0,otra
+Sevilla,Sevilla 2-0 Alavés | Resumen de la jornada,1,crónica
+Liverpool,Liverpool 3-1 Brighton | Match report from Anfield,1,crónica
+Racing,Racing 2-2 Independiente: el clásico acaba sin ganador,1,crónica
+Ajax,Ajax 1-0 Utrecht | Estadísticas del equipo tras el pitido final,1,crónica
+Porto,Porto 0-0 Braga | Sin goles en la ribera del Duero,1,crónica
+Copenhague,Copenhague 1-2 Midtjylland | Estadísticas de jugadores,1,crónica
+Roma,Roma - Torino 3-0: los números del partido,1,crónica
+Alianza Lima,Alianza Lima 2-1 Sport Boys | Resultado y goles en Matute,1,crónica
+Athletic,Athletic 0-1 Girona | Así se decidió el duelo en San Mamés,1,crónica
+Brentford,Brentford 2–2 Fulham | Player ratings after the derby,1,crónica
+Lyon,Lyon 1-0 Lille: la ficha del encuentro,1,crónica
+Arsenal,Arsenal 4-1 West Ham | Full time at the Emirates,1,crónica
+Palmeiras,Palmeiras 1-1 Cruzeiro | Resultado final y estadísticas,1,crónica
+Benfica,Benfica vs Braga (2-0): todos los remates tras el descanso,1,crónica
+Flamengo,Flamengo 3-2 Santos | Balance de un partido abierto,1,crónica
+Lille,Los horarios de Lille para las tres próximas jornadas,1,previa
+Manchester City,Manchester City v Newcastle | Team news and kick off time,1,previa
+Alianza Lima,Once tentativo de Alianza Lima en la altura,1,previa
+Inter,Inter vs Parma | Cuándo juegan y cómo llegan ambos equipos,1,previa
+PSV,El delantero de PSV cuenta cómo preparó su regreso ante la prensa,1,declaraciones
+Universitario,Universitario ampliará el acceso a la tribuna oriente,1,otra
+Barcelona,Barcelona abre las visitas guiadas al nuevo museo,1,otra
+Roma,Tarifas de abonos de la Roma para la próxima temporada,1,otra
+Benfica,El archivo del Benfica recupera una colección de fotografías,1,otra
+Brentford,Brentford publish annual accounts ahead of shareholders meeting,1,otra
