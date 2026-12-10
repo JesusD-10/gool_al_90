@@ -83,6 +83,28 @@ El servidor solo publica archivos de `static`. En producción hacen falta almace
 
 Consulta [AGENTS.md](AGENTS.md).
 
+## Datos al día (API → vivo.sqlite → catálogo)
+
+`sportsdata_db` solo se lee. Lo que llega de las API se guarda en nuestra base `vivo.sqlite` (no se sube a Git):
+
+```powershell
+python vivo.py actualizar --presupuesto 60   # agenda, resultados, estadísticas, eventos, alineaciones y cuotas
+python vivo.py actualizar --simular          # muestra las llamadas sin hacerlas
+python vivo.py estado                        # llamadas de hoy, partidos sin resultado o sin estadísticas
+python actualizar_todo.py                    # vivo.py + generar.py + noticias.py, con registro en privado/actualizaciones.log
+```
+
+- **API-Football** (plan gratuito, comprobado el 10 de diciembre de 2026): 100 llamadas al día y 10 por minuto, solo partidos de ayer a mañana y un partido por consulta (`/fixtures?id=` trae estadísticas, eventos y alineaciones juntas). `vivo.py` pide la agenda de ayer, hoy y mañana, luego el detalle de cada partido terminado que falte y al final, como máximo, 3 consultas de cuotas por ejecución, cada una a más de 6 horas de la anterior para el mismo partido. El tope diario es el menor entre `API_FOOTBALL_DAILY_BUDGET`, `GOOL_AF_TOPE_DIARIO` (100 por defecto) y lo que informa la API, con una reserva de 5 llamadas.
+- **football-data.org**: agenda y resultados de 3 días atrás a 7 adelante en una sola llamada.
+- `generar.py` añade esos partidos a la agenda. Los resultados que solo llegaron por las API entran al histórico con su fecha real, así que el Elo, la forma, el H2H y la clasificación de los partidos siguientes los tienen en cuenta, nunca los de partidos anteriores. Con `vivo.sqlite`, la fecha de corte es hoy en hora de Lima y la web muestra «Actualizado hace X».
+- `actualizar_todo.py` usa PostgreSQL si responde y, si no, el respaldo más reciente con `.sha256` válido. Si un paso falla, la web sigue con el catálogo anterior.
+
+Para programarlo cada 3 horas (no se crea solo), en PowerShell, con la ruta de tu Python:
+
+```powershell
+schtasks /Create /TN "Gool al 90 - actualizar" /SC HOURLY /MO 3 /TR "\"C:\Ruta\python.exe\" \"C:\Users\HP\Documents\APUESTA\analizador\gool-al-90\actualizar_todo.py\"" /F
+```
+
 ## Actualizar las noticias en Windows
 
 Instala NumPy con `python -m pip install -r requirements-datos.txt`. Desde la raíz puedes ejecutar los siguientes comandos.
@@ -97,9 +119,9 @@ python -m unittest
 
 El entrenamiento evalúa aproximadamente el 20 % de los titulares de `datos/noticias_semilla.csv` y muestra las matrices de confusión. Las 51 filas históricas de `datos/noticias_historicas.csv` aportan etiquetas débiles de relevancia y se usan solo para entrenar. Después ajusta ambos modelos con todos los ejemplos disponibles y escribe `datos/modelo_noticias.npz`. El colector puede usar directamente los pesos incluidos.
 
-El colector busca en Google News RSS los clubes con un próximo partido hasta la fecha límite en hora de Lima. Consulta la edición peruana en español y añade la estadounidense en inglés para clubes de países no hispanohablantes. Cada búsqueda cuenta para el presupuesto y devuelve hasta diez artículos. La caché dura seis horas por club e idioma y las peticiones se espacian al menos un segundo.
+El colector busca en Google News RSS los clubes con un próximo partido hasta la fecha límite en hora de Lima. Consulta la edición peruana en español y añade la estadounidense en inglés para clubes de países no hispanohablantes. Cada búsqueda cuenta para el presupuesto y devuelve hasta diez artículos. Se piden noticias de los últimos 3 días (`--ventana-dias`) y primero de los equipos que juegan antes. La caché dura dos horas para equipos que juegan hoy o mañana y seis horas para el resto, por club e idioma y las peticiones se espacian al menos un segundo.
 
-Cada asociación entre artículo y club conserva el rival y la competición. El filtro aplica vetos y una probabilidad mínima de relevancia (0,60 por defecto). El resumen extrae hasta dos frases de la descripción, con un máximo de 240 caracteres. La ficha muestra las noticias publicadas antes del inicio.
+Cada asociación entre artículo y club conserva el rival y la competición. El filtro aplica vetos y una probabilidad mínima de relevancia (0,60 por defecto). El resumen extrae hasta dos frases de la descripción, con un máximo de 240 caracteres. La ficha muestra hasta 6 noticias por equipo publicadas antes del inicio: las de las 72 horas previas, de la más cercana a la más lejana (lesiones y sanciones primero dentro de la misma franja de 6 horas), y si hay menos de 3 amplía a 7 días. Cada tarjeta dice cuánto antes del partido se publicó.
 
 `--revisar N` muestra hasta N aceptadas y N descartadas, con el motivo de cada decisión. `--reclasificar` reevalúa ambas listas en una transacción local, incluso si cambias el umbral. Para noticias de versiones anteriores, el colector reconstruye el contexto con el siguiente partido desde la fecha de obtención.
 

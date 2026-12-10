@@ -44,6 +44,18 @@ def relativa(valor):
     return "hace un momento"
 
 
+@app.template_filter("antes")
+def antes_del_partido(horas):
+    if horas is None:
+        return ""
+    if horas < 1:
+        return "menos de 1 h antes del partido"
+    if horas < 24:
+        return f"{int(horas)} h antes del partido"
+    dias = int(horas // 24)
+    return f"{dias} día{'s' if dias > 1 else ''} antes del partido"
+
+
 @app.template_filter("hora")
 def local_time(value):
     if not value:

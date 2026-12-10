@@ -1,0 +1,23 @@
+{% set iconos = {'Goal': '⚽', 'Card': '🟨', 'subst': '🔁', 'Var': '📺'} %}
+{% if m.events %}
+<section class="panel"><div class="lg">Línea de tiempo</div>
+<ol class="timeline">{% for ev in m.events %}
+  <li class="{{ ev.team }}"><span class="min">{{ ev.minute }}'{% if ev.extra %}+{{ ev.extra }}{% endif %}</span>
+  <span class="ico" aria-hidden="true">{% if ev.type == 'Card' and 'Red' in (ev.detail or '') %}🟥{% else %}{{ iconos.get(ev.type, '•') }}{% endif %}</span>
+  <span><b>{{ ev.player or '' }}</b>
+  {% if ev.type == 'Goal' %} · {{ {'Normal Goal': 'Gol', 'Own Goal': 'Gol en propia puerta', 'Penalty': 'Gol de penal', 'Missed Penalty': 'Penal fallado'}.get(ev.detail, ev.detail) }}{% if ev.assist %} <small class="muted">(asistencia: {{ ev.assist }})</small>{% endif %}
+  {% elif ev.type == 'Card' %} · {{ 'Tarjeta roja' if 'Red' in (ev.detail or '') else 'Tarjeta amarilla' }}
+  {% elif ev.type == 'subst' %} · Cambio{% if ev.assist %}: sale {{ ev.assist }}{% endif %}
+  {% elif ev.type == 'Var' %} · VAR: {{ ev.detail }}
+  {% else %} · {{ ev.detail }}{% endif %}
+  <small class="muted">· {{ m[ev.team] if ev.team else '' }}</small></span></li>
+{% endfor %}</ol></section>
+{% endif %}
+{% if m.lineups %}
+<div class="grid2">{% for lado in ['home', 'away'] %}{% set l = m.lineups[lado] %}{% if l %}
+  <section class="panel"><div class="lg">{{ m[lado] }} <span>· {{ l.formation or 'formación no disponible' }}</span></div>
+    <div class="pad"><p class="eyebrow">Titulares</p><ul class="alineacion">{% for j in l.startXI %}<li><b>{{ j.number or '' }}</b> {{ j.name }} <small class="muted">{{ j.pos or '' }}</small></li>{% endfor %}</ul>
+    {% if l.substitutes %}<p class="eyebrow" style="margin-top:10px">Suplentes</p><ul class="alineacion muted">{% for j in l.substitutes %}<li><b>{{ j.number or '' }}</b> {{ j.name }}</li>{% endfor %}</ul>{% endif %}
+    {% if l.coach %}<p class="muted small" style="margin-top:8px">Entrenador: {{ l.coach }}</p>{% endif %}</div></section>
+{% endif %}{% endfor %}</div>
+{% endif %}

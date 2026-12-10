@@ -9,3 +9,4 @@ movil/
 
 noticias.sqlite*
 .env
+vivo.sqlite

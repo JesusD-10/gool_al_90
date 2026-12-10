@@ -176,15 +176,34 @@ def noticias_partido(d):
             publicado = publicado.replace(tzinfo=timezone.utc)
         if publicado < corte and (n["url"] or "").startswith(("https://", "http://")):
             validas.append({**n, "publishedAt": publicado.astimezone(timezone.utc).isoformat()})
-    urls, titulos, noticias = set(), set(), []
+    urls, titulos, unicas = set(), set(), []
     for n in sorted(validas, key=lambda x: (x["publishedAt"], bool(x.get("image"))), reverse=True):
         url = (n["team"], n["url"])
         titulo = (n["team"], normalizar(n["title"]))
         if url not in urls and titulo not in titulos:
-            noticias.append(n)
+            horas = (corte - datetime.fromisoformat(n["publishedAt"])).total_seconds() / 3600
+            unicas.append({**n, "hoursBefore": round(horas, 1)})
         urls.add(url)
         titulos.add(titulo)
-    return noticias
+    return seleccionar_noticias(unicas)
+
+
+PRIORIDAD_TIPO = {"lesión": 0, "sanción": 0, "previa": 1, "declaraciones": 2, "fichaje": 3, "crónica": 4}
+VENTANA_HORAS, VENTANA_MAXIMA, MINIMO_VENTANA, MAXIMO_EQUIPO = 72, 7 * 24, 3, 6
+
+
+def seleccionar_noticias(noticias):
+    """Por equipo: las de las 72 horas previas al inicio, de la más cercana a la más lejana; si hay menos de 3,
+    se amplía hasta 7 días. Entre noticias de la misma franja de 6 horas, primero lesiones y sanciones,
+    luego previas, declaraciones, fichajes y crónicas. Máximo 6 por equipo."""
+    elegidas = []
+    for lado in ("home", "away"):
+        propias = [n for n in noticias if n["team"] == lado and 0 <= n["hoursBefore"] <= VENTANA_MAXIMA]
+        cerca = [n for n in propias if n["hoursBefore"] <= VENTANA_HORAS]
+        grupo = cerca if len(cerca) >= MINIMO_VENTANA else propias
+        grupo.sort(key=lambda n: (int(n["hoursBefore"] // 6), PRIORIDAD_TIPO.get(n.get("type"), 5), n["hoursBefore"]))
+        elegidas.extend(grupo[:MAXIMO_EQUIPO])
+    return elegidas
 
 
 def partido(c, match_id, visible=True):
@@ -195,7 +214,9 @@ def partido(c, match_id, visible=True):
     d = _resumen(r, visible)
     tiene = detalle.get("analysis") is not None
     d.update({k: detalle.get(k) for k in ("round", "venue", "season", "seasonId", "form", "comparison", "h2h",
-                                           "news", "postMatchStats")})
+                                           "news", "postMatchStats", "events", "lineups")})
+    d["events"] = d["events"] or []
+    d["played"] = d["status"] in ("finished", "in_progress")
     d["news"] = noticias_partido(d)
     d["analysis"] = detalle["analysis"] if visible else None
     d["analysisLocked"] = tiene and not visible

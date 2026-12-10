@@ -102,7 +102,7 @@ class Colector(unittest.TestCase):
             p = parse_qs(urlsplit(red.leer.call_args.args[0]).query)
             self.assertEqual(p["ceid"], [region])
             self.assertIn('"Porto" ' + palabra, p["q"][0])
-            self.assertIn("when:7d", p["q"][0])
+            self.assertIn("when:3d", p["q"][0])
 
     def test_metadatos(self):
         parser = noticias.Metadatos()

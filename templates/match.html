@@ -45,7 +45,14 @@
       <p class="muted small" style="margin-top:8px">Últimos {{ m.h2h.matches|length }} enfrentamientos · {{ m.h2h.avgGoals|num }} goles por partido</p>
       {% else %}<p class="muted">No hay enfrentamientos previos en la base.</p>{% endif %}</section>
   </div>
-  {% if m.postMatchStats %}{% set tab_post = true %}{% include "_post.html" %}{% endif %}
+  {% if m.played and (m.postMatchStats or m.events) %}
+  <section class="panel pad"><p class="eyebrow">{{ m.statusLabel }}</p>
+    <h2 style="margin:4px 0 8px">{{ m.home }} {{ m.homeGoals }} - {{ m.awayGoals }} {{ m.away }}</h2>
+    {% for lado in ['home', 'away'] %}{% set goles_ = m.events|selectattr('type', 'equalto', 'Goal')|selectattr('team', 'equalto', lado)|rejectattr('detail', 'equalto', 'Missed Penalty')|list %}
+      {% if goles_ %}<p class="small"><b>{{ m[lado] }}:</b> {% for g in goles_ %}{{ g.player }} {{ g.minute }}'{% if g.detail == 'Penalty' %} (p){% elif g.detail == 'Own Goal' %} (pp){% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+    {% endfor %}</section>
+  {% if m.postMatchStats %}{% set compacto = true %}{% include "_post.html" %}{% endif %}
+  {% endif %}
 
 {# ------------------------------------------------------------ ANÁLISIS IA #}
 {% elif tab == 'ia' %}
@@ -138,14 +145,21 @@
 
 {# ------------------------------------------------------------ ESTADÍSTICAS #}
 {% elif tab == 'estadisticas' %}
+  {% if m.played and (m.postMatchStats or m.events or m.lineups) %}
+    {% if m.postMatchStats %}{% include "_post.html" %}{% endif %}
+    {% include "_eventos.html" %}
+  {% elif m.played %}
+  <div class="panel empty">Todavía no hay estadísticas publicadas de este partido. Aparecerán en la próxima actualización.</div>
+  {% else %}
+  <div class="panel empty">Las estadísticas reales aparecerán cuando empiece el partido.</div>
+  {% endif %}
   {% set ch, ca = m.comparison.home or {}, m.comparison.away or {} %}
-  <section class="panel pad"><p class="eyebrow">Promedios de los últimos {{ ch.n or 0 }} y {{ ca.n or 0 }} partidos antes del encuentro</p>
+  <section class="panel pad"><p class="eyebrow">Promedios antes del partido · últimos {{ ch.n or 0 }} y {{ ca.n or 0 }} partidos de cada equipo</p>
   {% for k, t, pct_ in [('goalsFor','Goles a favor',0),('goalsAgainst','Goles en contra',0),('shotsFor','Remates',0),('sotFor','Remates al arco',0),('xgFor','xG',0),('cornersFor','Córners',0),('cardsFor','Tarjetas',0),('foulsFor','Faltas',0),('possFor','Posesión (%)',0),('btts','Ambos anotan',1),('over25','Más de 2,5 goles',1),('cleanSheets','Vallas invictas',1)] %}
     {% if ch[k] is defined or ca[k] is defined %}{% set vh, va = ch[k] or 0, ca[k] or 0 %}{% set tot = (vh + va) or 1 %}
     <div class="cmp"><b>{{ vh|pct if pct_ else vh|num }}</b><div><div class="mid">{{ t }}</div><div class="bars"><i><span style="width:{{ (100 * vh / tot)|round }}%"></span></i><i><span style="width:{{ (100 * va / tot)|round }}%"></span></i></div></div><b>{{ va|pct if pct_ else va|num }}</b></div>
     {% endif %}{% endfor %}
-  <p class="muted small" style="margin-top:10px">Rojo: {{ m.home }} · Blanco: {{ m.away }}</p></section>
-  {% if m.postMatchStats %}{% include "_post.html" %}{% endif %}
+  <p class="muted small" style="margin-top:10px">Rojo: {{ m.home }} · Blanco: {{ m.away }}. Son promedios, no probabilidades.</p></section>
 
 {# ------------------------------------------------------------ CLASIFICACIÓN #}
 {% elif tab == 'clasificacion' %}
@@ -161,8 +175,8 @@
     {% for n in m.news if n.team == lado %}
     <a class="articulo" href="{{ n.url }}" rel="noopener noreferrer" target="_blank">
       <span class="foto">{{ logo(m[lado ~ 'Logo'], false, m[lado]) }}{% if n.image %}<img src="{{ n.image }}" loading="lazy" alt="" referrerpolicy="no-referrer" onerror="this.hidden=true">{% endif %}</span>
-      <div><small>{{ n.source }} · <time datetime="{{ n.publishedAt }}" title="{{ n.publishedAt|fecha }}">{{ n.publishedAt|relativa }}</time> · <b>{{ n.type or 'otra' }}</b></small><h3>{{ n.title }}</h3>{% if n.summary %}<p>{{ n.summary }}</p>{% endif %}</div>
-    </a>{% else %}<p class="pad muted">Sin noticias anteriores al inicio del partido.</p>{% endfor %}
+      <div><small>{{ n.source }} · <time datetime="{{ n.publishedAt }}" title="{{ n.publishedAt|fecha }}">{{ n.hoursBefore|antes if n.hoursBefore is defined else n.publishedAt|relativa }}</time> · <b>{{ n.type or 'otra' }}</b></small><h3>{{ n.title }}</h3>{% if n.summary %}<p>{{ n.summary }}</p>{% endif %}</div>
+    </a>{% else %}<p class="pad muted">Sin noticias en los 7 días previos al inicio del partido.</p>{% endfor %}
   </section>{% endfor %}
 {% endif %}
 </div>

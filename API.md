@@ -31,7 +31,7 @@ La API JSON alimenta las apps Android e iOS. La sirve el mismo proceso que la we
 
 | Método | Ruta | Sesión | Descripción |
 |---|---|---|---|
-| GET | `/estado` | no | Fecha de corte, días con partidos, fuente de datos, `analysisLocked`, Telegram y pagos. |
+| GET | `/estado` | no | Fecha de corte, `refreshedAt` (última actualización real), días con partidos, fuente de datos, `analysisLocked`, Telegram y pagos. |
 | GET | `/partidos?fecha=AAAA-MM-DD&liga=ID&estado=finished\|upcoming&q=texto` | opcional | Partidos de un día con las ligas de ese día. |
 | GET | `/partidos/{id}` | opcional | Ficha completa: forma, H2H, comparativa, clasificación, noticias, estadísticas del partido y análisis. Los IDs duplicados de otros proveedores se resuelven al vigente. |
 | GET | `/ligas` | no | Ligas con partidos en el catálogo. |
@@ -90,8 +90,11 @@ Incluye todos los campos de la jornada y además:
 - `h2h`: `matches` (los últimos 10), `homeWins`, `draws`, `awayWins`, `avgGoals`, `btts` y `over25`.
 - `comparison.home` y `comparison.away`: promedios de los últimos 10 partidos. Incluyen `goalsFor`, `goalsAgainst`, `shotsFor`, `sotFor`, `cornersFor`, `cardsFor`, `possFor` y `xgFor`, más las tasas `btts`, `over25` y `cleanSheets`.
 - `standings`: `date` y `rows` (clasificación antes del partido, con `group`, `position`, `team`, `points`, `form`…).
-- `news`: noticias de los equipos publicadas antes del partido. Los artículos del colector incluyen `type` (lesión, sanción, fichaje, previa, crónica, declaraciones u otra) y `summary` (extracto de hasta 240 caracteres, que puede estar vacío).
-- `postMatchStats`: estadísticas del partido si ya terminó.
+- `news`: noticias de los equipos publicadas antes del partido, hasta 6 por equipo: las de las 72 horas previas, de la más cercana al inicio a la más lejana (si hay menos de 3, se amplía a 7 días). Cada una trae `hoursBefore` (horas entre la publicación y el inicio). Los artículos del colector incluyen `type` (lesión, sanción, fichaje, previa, crónica, declaraciones u otra) y `summary` (extracto de hasta 240 caracteres, que puede estar vacío).
+- `played`: `true` si el partido terminó o está en juego.
+- `postMatchStats`: estadísticas reales del partido (`home` y `away`) si terminó o está en juego. Con datos de las API trae `poss`, `xg`, `shots`, `sot`, `shotsOff`, `blocked`, `corners`, `fouls`, `yellow`, `red`, `offsides`, `saves`, `passes` y `passesAccurate`; con datos del histórico, `shots`, `sot`, `corners`, `fouls`, `poss`, `xg` y `cards`. Cualquier campo puede ser `null`.
+- `events`: línea de tiempo (lista vacía si no hay), con `minute`, `extra`, `team` (`home` o `away`), `type` (`Goal`, `Card`, `subst`, `Var`), `detail`, `player` y `assist` (en los cambios, el jugador que sale).
+- `lineups`: `null` o `home`/`away` con `formation`, `coach`, `startXI` y `substitutes` (cada jugador con `name`, `number` y `pos`).
 - `analystPick` y `analystPickLocked`: selección manual del analista.
 - `analysis`, o `null` con `analysisLocked: true` si el usuario no es Pro y el cobro está activo:
   - `final`: probabilidad 1X2 de la red neuronal.

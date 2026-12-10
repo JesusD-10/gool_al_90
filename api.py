@@ -101,7 +101,7 @@ def texto(data, key):
 @api.get("/estado")
 def estado():
     meta = catalogo.meta()
-    return jsonify(updatedAt=meta.get("updatedAt"), defaultDate=catalogo.dia_por_defecto(), days=catalogo.dias(),
+    return jsonify(updatedAt=meta.get("updatedAt"), refreshedAt=meta.get("refreshedAt"), defaultDate=catalogo.dia_por_defecto(), days=catalogo.dias(),
                    source=meta.get("source"), timezone="America/Lima", telegram=telegram() or None,
                    analysisLocked=not g.visible,
                    payments={"enabled": cobro_activo(), "ready": payment_ready(),

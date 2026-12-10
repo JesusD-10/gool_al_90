@@ -26,7 +26,9 @@ Gool al 90 es una web de análisis de fútbol para apuestas, con estilo Flashsco
 | `api.py` | API JSON v1 para las apps (documentada en `API.md`). |
 | `conexion.py` / `datos.py` | Acceso de solo lectura a PostgreSQL (`psql`) y a un respaldo (`pg_restore`). |
 | `templates/`, `static/estilo.css` | Interfaz: Jinja2 y CSS propio, sin frameworks. |
-| `noticias.py` / `noticias.sqlite` | Colector gratuito de Google News RSS en español e inglés, con caché de seis horas por club e idioma y auditoría local por asociación. |
+| `vivo.py` / `vivo.sqlite` | Recolector con presupuesto de API-Football y football-data.org: agenda, resultados, estadísticas, eventos, alineaciones y cuotas en nuestra base `vivo.sqlite` (no va a Git). `python vivo.py estado` resume el día. |
+| `actualizar_todo.py` | Orquestador: `vivo.py` → `generar.py` (PostgreSQL o respaldo válido, más `vivo.sqlite`) → `noticias.py`. Registra en `privado/actualizaciones.log`. |
+| `noticias.py` / `noticias.sqlite` | Colector gratuito de Google News RSS en español e inglés (últimos 3 días), primero los equipos que juegan antes, con caché de 2 h para los que juegan hoy o mañana y de 6 h para el resto, y auditoría local por asociación. |
 | `clasificador_noticias.py` / `datos/` | Filtro de relevancia y tipo en NumPy, semillas bilingües, titulares históricos y pesos versionables. El resumen es extractivo. |
 | `revisor_claude.py` | Segundo filtro con Claude Haiku 5.5 (`claude-haiku-5-5`, clave `API_KEY_CLAUDE` del `.env`): confirma el club, corrige el tipo y escribe el resumen de lo que aceptó el modelo local. Tope `--max-ia` (100 por defecto) y caché en `noticias.sqlite` (`revision_claude`). Sin clave, se usa solo el modelo local. |
 | `privado/` | Base de cuentas, comprobantes y clave de sesión. **Nunca se sube a Git.** |
@@ -46,7 +48,9 @@ python app.py                                              # http://127.0.0.1:80
 ## Datos
 
 - La base de origen es `sportsdata_db`, el PostgreSQL 18 del otro proyecto (SportsData AI). Tiene dos esquemas: `football_history` (184.000 partidos desde 2005, `team_match_stats`, `standings`, `team_news`, logos, alias) y `public` (agenda operativa `operational_fixtures`, predicciones archivadas y cuotas `operational_odds_snapshots`).
-- **Solo se lee.** Las conexiones usan `default_transaction_read_only=on`. No escribas en esa base.
+- **Solo se lee.** Las conexiones usan `default_transaction_read_only=on`. No escribas en esa base. Lo que traemos de las API va a **`vivo.sqlite`, que es nuestra**.
+- `generar.py` suma `vivo.sqlite`: añade sus partidos a la agenda y mete al histórico, con su fecha real, los resultados que solo llegaron por las API (`vivo_al_historico`). La ficha toma de ahí `postMatchStats`, `events` y `lineups`. Con `vivo.sqlite`, la fecha de corte es hoy (Lima).
+- Plan gratuito de API-Football (comprobado el 10 de diciembre): 100 llamadas al día, 10 por minuto, solo fechas de ayer a mañana, sin el parámetro `ids` (un partido por llamada). El `.env` dice `API_FOOTBALL_DAILY_BUDGET=70000`, que no es real: `vivo.py` usa el menor entre ese valor, `GOOL_AF_TOPE_DIARIO` (100) y la cabecera de la API.
 - Los nombres de equipo de la agenda se enlazan con el histórico en este orden: mapeo del proveedor, alias exacto, `EQUIVALENCIAS` (lista manual en `generar.py`), parecido entre los rivales recientes del otro equipo, el mismo nombre ya resuelto en otro partido y, por último, parecido entre los equipos del país de la liga. Si aparece un equipo mal enlazado, añádelo a `EQUIVALENCIAS`.
 - Un mismo partido puede llegar duplicado desde varios proveedores (football-data.org, API-Football, Sportmonks). `generar.py` los fusiona y guarda los demás IDs en la tabla `alias`; la web redirige los IDs antiguos.
 - La base local puede estar más atrasada que el último respaldo. Usa la fuente más reciente y dilo en el resumen.
@@ -99,11 +103,13 @@ En el catálogo del 8 de diciembre, esas selecciones con ventaja **no han rendid
 - El catálogo incluye nombres y alias históricos en `equipos.datos.names`. Las noticias RSS se evalúan con el rival y la competición del próximo partido. `noticias.py --revisar N` audita decisiones y `--reclasificar` las actualiza sin red. Con la clave de Claude, `--reclasificar` también revisa con Haiku lo que no esté en caché (gasta del tope `--max-ia`). Si cambias `INSTRUCCIONES` en `revisor_claude.py`, vacía la tabla `revision_claude` y reclasifica.
 - Archivo de 162 temporadas anteriores (53.844 resultados). En 141 hay clasificación final disponible. La web y la API permiten elegir edición por liga o equipo.
 - Cuotas de goles, ambos anotan, córners y tarjetas en 501 partidos, con la ventaja de cada selección.
+- Datos al día: `vivo.py` y `actualizar_todo.py`. La pestaña Estadísticas muestra lo que pasó en el partido (estadísticas, línea de tiempo y alineaciones) y, aparte, los promedios previos; el Resumen muestra marcador, goleadores y 4 estadísticas. Las noticias de la ficha priorizan las 72 horas previas al inicio.
 
 **Pendiente**
 - Ningún mercado muestra todavía ventaja estable frente a las casas: falta más muestra o mejores modelos de córners y tarjetas.
-- Validar el colector con acceso a Internet. La prueba del 9 de diciembre no pudo contactar al proveedor.
+- El colector de noticias ya se probó con Internet el 10 de diciembre; falta ver su comportamiento en la tarea programada.
 - Faltan logos de competición en el esquema histórico del respaldo. Se muestra una insignia de país.
-- Actualización automática del catálogo (tarea programada).
+- Crear la tarea programada de `actualizar_todo.py` cada 3 horas (el comando está en `README.md`; no se creó).
+- Los partidos de más de un día atrás sin estadísticas ya no se pueden pedir con el plan gratuito de API-Football.
 - Alojamiento con HTTPS y el dominio, bot de Telegram, QR real de Yape y precio.
 - Apps Flutter: en pausa hasta terminar la web. Hay un borrador local en `movil/` que no está en Git.

@@ -8,7 +8,7 @@
   {% for l in datos.leagues|sort(attribute='name') %}
   <a href="{{ url_for('home', fecha=day, liga=l.id or l.name, estado=estado or none, q=q or none) }}" {% if liga and (liga == l.id|string or liga == l.name) %}aria-current="page"{% endif %}>{{ l.name }} <small>{{ l.count }}</small></a>
   {% else %}<p class="muted pad small">Sin partidos este día.</p>{% endfor %}
-  <h3>Datos</h3><p class="muted small" style="padding:0 14px 14px">Corte del {{ meta.updatedAt|dia }}. Las probabilidades usan solo información previa a cada partido.</p>
+  <h3>Datos</h3><p class="muted small" style="padding:0 14px 14px">{% if meta.refreshedAt and meta.liveData %}Actualizado {{ meta.refreshedAt|relativa }}{% else %}Corte del {{ meta.updatedAt|dia }}{% endif %}. Las probabilidades usan solo información previa a cada partido.</p>
 </aside>
 <section>
   <nav class="dates" aria-label="Fechas">

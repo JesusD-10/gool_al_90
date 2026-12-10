@@ -228,3 +228,13 @@ ul.factors{margin:0;padding-left:18px;display:grid;gap:8px;line-height:1.5}
  .matrix{grid-template-columns:22px repeat(6,minmax(0,1fr));font-size:.65rem}
  .row .lock{grid-column:2}.destacados .pick{display:block;grid-column:2;text-align:left}
 }
+
+/* Línea de tiempo y alineaciones */
+.timeline{list-style:none;margin:0;padding:6px 14px 12px}
+.timeline li{display:grid;grid-template-columns:46px 26px 1fr;gap:6px;align-items:baseline;padding:7px 0;border-bottom:1px solid #222226}
+.timeline li:last-child{border-bottom:0}
+.timeline li.home .min{color:#ff2b20}
+.timeline .min{font-weight:700;font-variant-numeric:tabular-nums}
+.alineacion{list-style:none;margin:4px 0 0;padding:0;columns:2;column-gap:14px}
+.alineacion li{padding:3px 0;break-inside:avoid}
+.alineacion b{display:inline-block;min-width:22px;color:#ff2b20}

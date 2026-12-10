@@ -220,7 +220,147 @@ def cargar(fuente):
         "fixture_external_id", "bookmaker_name", "market_name", "selection", "decimal_odds", "received_at"])
                          if f["market_name"] in MERCADOS_EXTRA and f"af-{f['fixture_external_id']}" in ids]
     log(f"Cuotas de goles, ambos anotan, córners y tarjetas: {len(d['cuotas_extra'])} registros")
+    cargar_vivo(d)
     return d
+
+
+# ---------------------------------------------------------------- datos en vivo (vivo.sqlite, base propia)
+
+RUTA_VIVO = ROOT / "vivo.sqlite"
+CAMPOS_VIVO = {"posesion": "poss", "remates": "shots", "remates_arco": "sot", "remates_fuera": "shotsOff",
+               "bloqueados": "blocked", "corners": "corners", "faltas": "fouls", "amarillas": "yellow",
+               "rojas": "red", "fueras_juego": "offsides", "atajadas": "saves", "pases": "passes",
+               "pases_precisos": "passesAccurate", "xg": "xg"}
+PREFIJO_VIVO = {"api-football": "af-", "football-data.org": ""}
+
+
+def cargar_vivo(d, ruta=RUTA_VIVO):
+    """Añade a la agenda los partidos de vivo.sqlite y actualiza estado y marcador de los que ya estaban.
+    Guarda estadísticas, eventos, alineaciones y cuotas prepartido por ID de partido de la agenda."""
+    d.update(vivo_stats={}, vivo_eventos={}, vivo_alineaciones={}, vivo_equipos={})
+    if not ruta.exists():
+        return 0
+    import sqlite3 as _sql
+    db = _sql.connect(ruta.resolve().as_uri() + "?mode=ro", uri=True)
+    db.row_factory = _sql.Row
+    competiciones = {}
+    for f in d["agenda"]:
+        c = _json(f["competition"])
+        if c.get("provider") and c.get("provider_id") is not None:
+            competiciones[(c["provider"].lower(), str(c["provider_id"]))] = f["competition"]
+    por_id = {f["match_id"]: f for f in d["agenda"]}
+    nuevos = 0
+    for p in db.execute("SELECT * FROM partidos"):
+        prov = p["proveedor"]
+        ident = PREFIJO_VIVO[prov] + str(p["id_proveedor"])
+        comp = competiciones.get((prov, str(p["liga_proveedor"])))
+        if comp is None:
+            continue
+        estado = p["estado"]
+        fila = por_id.get(ident)
+        if fila is None:
+            fila = {"match_id": ident, "match_date": p["fecha"], "venue": p["estadio"], "round": p["ronda"],
+                    "home_team": {"provider": prov, "provider_id": p["local_proveedor"], "original_name": p["local_nombre"]},
+                    "away_team": {"provider": prov, "provider_id": p["visita_proveedor"], "original_name": p["visita_nombre"]},
+                    "competition": comp}
+            d["agenda"].append(fila)
+            por_id[ident] = fila
+            nuevos += 1
+        fila.update(status=estado, kickoff_utc=p["kickoff_utc"], home_score_ft=p["goles_local"],
+                    away_score_ft=p["goles_visita"], home_score_ht=p["ht_local"], away_score_ht=p["ht_visita"])
+        d["vivo_equipos"][ident] = (str(p["local_proveedor"]), str(p["visita_proveedor"]))
+    for r in db.execute("SELECT * FROM estadisticas WHERE equipo_proveedor<>''"):
+        ident = PREFIJO_VIVO[r["proveedor"]] + str(r["id_proveedor"])
+        d["vivo_stats"].setdefault(ident, {})[str(r["equipo_proveedor"])] = {
+            CAMPOS_VIVO[k]: r[k] for k in CAMPOS_VIVO}
+    for r in db.execute("SELECT * FROM eventos ORDER BY minuto, extra"):
+        ident = PREFIJO_VIVO[r["proveedor"]] + str(r["id_proveedor"])
+        d["vivo_eventos"].setdefault(ident, []).append(dict(r))
+    for r in db.execute("SELECT * FROM alineaciones"):
+        ident = PREFIJO_VIVO[r["proveedor"]] + str(r["id_proveedor"])
+        d["vivo_alineaciones"].setdefault(ident, {})[str(r["equipo_proveedor"])] = dict(r)
+    # Cuotas prepartido de API-Football: 1X2 al formato de operational_odds_snapshots y el resto al de api_football_odds.
+    unox2 = defaultdict(dict)
+    for r in db.execute("SELECT * FROM cuotas WHERE proveedor='api-football'"):
+        if r["mercado"] in MERCADOS_EXTRA:
+            d["cuotas_extra"].append({"fixture_external_id": str(r["id_proveedor"]), "bookmaker_name": r["casa"],
+                                      "market_name": r["mercado"], "selection": r["seleccion"],
+                                      "decimal_odds": r["cuota"], "received_at": r["observado"]})
+        elif r["mercado"] == "Match Winner" and r["seleccion"] in ("Home", "Draw", "Away"):
+            unox2[(str(r["id_proveedor"]), r["casa"], r["observado"])][r["seleccion"]] = r["cuota"]
+    for (fixture, casa, visto), c in unox2.items():
+        if len(c) == 3:
+            inv = [1 / c["Home"], 1 / c["Draw"], 1 / c["Away"]]
+            d["cuotas"].append({"canonical_match_id": "af-" + fixture, "bookmaker_slug": "vivo-" + casa,
+                                "market_type": "1X2", "observed_at": visto, "is_prematch": "t", "is_complete": "t",
+                                "odds_home": c["Home"], "odds_draw": c["Draw"], "odds_away": c["Away"],
+                                "normalized_home": inv[0] / sum(inv), "normalized_draw": inv[1] / sum(inv),
+                                "normalized_away": inv[2] / sum(inv)})
+    db.close()
+    log(f"Datos en vivo: {nuevos} partidos nuevos en la agenda, {len(d['vivo_stats'])} con estadísticas reales")
+    return nuevos
+
+
+def vivo_al_historico(d, agenda):
+    """Los resultados que solo llegaron por las API entran al histórico con su fecha real, para que el Elo,
+    la forma, el H2H y la clasificación de los partidos posteriores los tengan en cuenta (nunca los anteriores)."""
+    siguiente = max(d["por_id"], default=0) + 10_000_000
+    nuevos = completados = 0
+    for e in agenda:
+        if e["estado"] != "finished" or e["gl"] is None or e["gv"] is None or not (e["local"] and e["visita"]):
+            continue
+        if e["hist"]:
+            m = d["por_id"][e["hist"]]
+            if not m["terminado"]:
+                m.update(terminado=True, gl=e["gl"], gv=e["gv"], htl=e["htl"], htv=e["htv"])
+                completados += 1
+        else:
+            m = {"id": siguiente, "temporada": e["temporada"],
+                 "comp": d["temporadas"].get(e["temporada"], {}).get("comp") if e["temporada"] else None,
+                 "local": e["local"], "visita": e["visita"], "fecha": e["fecha"], "kickoff": e["kickoff"],
+                 "terminado": True, "gl": e["gl"], "gv": e["gv"], "htl": e["htl"], "htv": e["htv"],
+                 "ronda": e["ronda"], "grupo": None, "estadio": None, "neutral": False}
+            d["partidos"].append(m)
+            d["por_id"][siguiente] = m
+            e["hist"] = siguiente
+            siguiente += 1
+            nuevos += 1
+        # Estadísticas reales de vivo para el motor (medias de remates, córners y tarjetas) si el histórico no las tiene.
+        lados = d["vivo_equipos"].get(e["id"])
+        reales = d["vivo_stats"].get(e["id"], {})
+        if lados:
+            for t, prov in ((e["local"], lados[0]), (e["visita"], lados[1])):
+                v = reales.get(prov)
+                if v and (m["id"], t) not in d["stats"]:
+                    tarjetas = None if v["yellow"] is None and v["red"] is None else (v["yellow"] or 0) + (v["red"] or 0)
+                    d["stats"][(m["id"], t)] = {"shots": v["shots"], "sot": v["sot"], "corners": v["corners"],
+                                                "fouls": v["fouls"], "poss": v["poss"], "xg": v["xg"], "cards": tarjetas}
+    if nuevos or completados:
+        d["partidos"].sort(key=lambda m: (m["fecha"], m["id"]))
+        log(f"Histórico ampliado con datos en vivo: {nuevos} resultados nuevos y {completados} completados")
+
+
+def detalle_vivo(d, e):
+    """Estadísticas, eventos y alineaciones reales del partido (o de sus alias) desde vivo.sqlite."""
+    for ident in e["alias"]:
+        lados = d["vivo_equipos"].get(ident)
+        if not lados:
+            continue
+        lado = {lados[0]: "home", lados[1]: "away"}
+        stats = d["vivo_stats"].get(ident, {})
+        post = {lado[k]: v for k, v in stats.items() if k in lado} or None
+        eventos = [{"minute": r["minuto"], "extra": r["extra"], "team": lado.get(str(r["equipo_proveedor"])),
+                    "type": r["tipo"], "detail": r["detalle"], "player": r["jugador"], "assist": r["asistencia"]}
+                   for r in d["vivo_eventos"].get(ident, [])]
+        alineaciones = {}
+        for k, r in d["vivo_alineaciones"].get(ident, {}).items():
+            if k in lado:
+                alineaciones[lado[k]] = {"formation": r["formacion"], "coach": r["entrenador"],
+                                         "startXI": json.loads(r["titulares"] or "[]"),
+                                         "substitutes": json.loads(r["suplentes"] or "[]")}
+        if post or eventos or alineaciones:
+            return post, eventos, alineaciones or None
+    return None, [], None
 
 
 # ---------------------------------------------------------------- motor de características
@@ -861,6 +1001,7 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
     t0 = time.time()
     d = cargar(fuente)
     agenda = resolver_agenda(d, fecha_corte)
+    vivo_al_historico(d, agenda)
     corte_modelos = min(e["fecha"] for e in agenda)
     ctx = Contexto(d)
 
@@ -1010,8 +1151,8 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
                     noticias.append({**n, "team": lado})
                 if sum(x["team"] == lado for x in noticias) >= 5:
                     break
-        post = None
-        if e["hist"] and e["estado"] == "finished":
+        post, eventos_reales, alineaciones = detalle_vivo(d, e)
+        if post is None and e["hist"] and e["estado"] in ("finished", "in_progress"):
             sh, sa = d["stats"].get((e["hist"], h)), d["stats"].get((e["hist"], a))
             if sh or sa:
                 post = {"home": sh, "away": sa}
@@ -1065,7 +1206,8 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
                    "standings": {"seasonId": temporada, "date": e["fecha"],
                                  "positions": [posiciones[0], posiciones[1]] if posiciones else None}
                    if filas_tabla else None,
-                   "news": noticias, "postMatchStats": post, "analysis": analisis}
+                   "news": noticias, "postMatchStats": post, "events": eventos_reales, "lineups": alineaciones,
+                   "analysis": analisis}
         db.execute("INSERT INTO partidos VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
             e["id"], e["fecha"], e["kickoff"], comp_id, comp.get("nombre") or e["liga_op"], comp.get("pais"),
             h, a, local, visita, d["logos"].get(h), d["logos"].get(a), e["gl"], e["gv"], e["estado"],
@@ -1125,7 +1267,9 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
     dias = sorted({e["fecha"] for e in agenda})
     defecto = next((x for x in dias if x >= fecha_corte.isoformat()), dias[-1])
     meta = {
-        "updatedAt": fecha_corte.isoformat(), "defaultDate": defecto, "days": dias, "source": etiqueta_fuente,
+        "updatedAt": fecha_corte.isoformat(), "defaultDate": defecto,
+        "refreshedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "liveData": RUTA_VIVO.exists(), "days": dias, "source": etiqueta_fuente,
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "models": {
             "trainingFrom": INICIO_ENTRENO, "stackingFrom": INICIO_APILADO, "cutoff": corte_modelos,
@@ -1168,12 +1312,15 @@ if __name__ == "__main__":
                     raise SystemExit("SHA-256 incorrecto: el respaldo está dañado o fue modificado.")
         fuente, etiqueta = Archivo(args.respaldo), f"Respaldo {args.respaldo.name}"
         marca = re.search(r"\.(\d{8})[-.]", args.respaldo.name)
-        fecha = args.fecha or (datetime.strptime(marca[1], "%Y%m%d").date() if marca else None)
+        fecha = args.fecha or (datetime.now(LIMA).date() if RUTA_VIVO.exists() else
+                               datetime.strptime(marca[1], "%Y%m%d").date() if marca else None)
+        if RUTA_VIVO.exists():
+            etiqueta += " + datos en vivo"
         if not fecha:
             parser.error("Indica --fecha para un respaldo sin fecha en su nombre.")
     else:
-        fuente, etiqueta = Postgres(), "PostgreSQL"
+        fuente, etiqueta = Postgres(), "PostgreSQL" + (" + datos en vivo" if RUTA_VIVO.exists() else "")
         if not fuente.disponible():
             raise SystemExit("No se pudo conectar a PostgreSQL con el .env. Usa --respaldo RUTA.")
-        fecha = args.fecha or date.today()
+        fecha = args.fecha or datetime.now(LIMA).date()
     generar(fuente, args.salida, fecha, etiqueta)

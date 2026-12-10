@@ -1,7 +1,13 @@
 {% set ph, pa = m.postMatchStats.home or {}, m.postMatchStats.away or {} %}
-<section class="panel pad"><p class="eyebrow">Estadísticas del partido</p>
-{% for k, t in [('poss','Posesión (%)'),('shots','Remates'),('sot','Remates al arco'),('xg','xG'),('corners','Córners'),('fouls','Faltas'),('cards','Tarjetas')] %}
-  {% if ph[k] is not none and ph[k] is defined and pa[k] is not none %}{% set tot = ((ph[k] or 0) + (pa[k] or 0)) or 1 %}
-  <div class="cmp"><b>{{ ph[k]|num(0 if k != 'xg' else 2) }}</b><div><div class="mid">{{ t }}</div><div class="bars"><i><span style="width:{{ (100 * ph[k] / tot)|round }}%"></span></i><i><span style="width:{{ (100 * pa[k] / tot)|round }}%"></span></i></div></div><b>{{ pa[k]|num(0 if k != 'xg' else 2) }}</b></div>
+{% set filas = [('poss','Posesión (%)',0),('xg','Goles esperados (xG)',2),('shots','Remates',0),('sot','Remates al arco',0),('shotsOff','Remates fuera',0),('blocked','Remates bloqueados',0),('corners','Córners',0),('fouls','Faltas',0),('yellow','Tarjetas amarillas',0),('red','Tarjetas rojas',0),('cards','Tarjetas',0),('offsides','Fueras de juego',0),('saves','Atajadas',0),('passes','Pases',0),('passesAccurate','Pases precisos',0)] %}
+<section class="panel pad"><p class="eyebrow">{{ 'Estadísticas en juego' if m.status == 'in_progress' else 'Estadísticas del partido' }}</p>
+{% for k, t, dec in filas if (compacto is not defined or k in ('poss','shots','sot','corners')) and not (k == 'cards' and ph.yellow is defined) %}
+  {% if ph[k] is defined and ph[k] is not none and pa[k] is not none %}{% set tot = ((ph[k] or 0) + (pa[k] or 0)) or 1 %}
+  <div class="cmp"><b>{{ ph[k]|num(dec) }}</b><div><div class="mid">{{ t }}</div><div class="bars"><i><span style="width:{{ (100 * ph[k] / tot)|round }}%"></span></i><i><span style="width:{{ (100 * pa[k] / tot)|round }}%"></span></i></div></div><b>{{ pa[k]|num(dec) }}</b></div>
   {% endif %}{% endfor %}
+{% if compacto is not defined and ph.passes and ph.passesAccurate and pa.passes and pa.passesAccurate %}
+  {% set h_, a_ = 100 * ph.passesAccurate / ph.passes, 100 * pa.passesAccurate / pa.passes %}
+  <div class="cmp"><b>{{ h_|round|int }} %</b><div><div class="mid">Precisión de pase</div><div class="bars"><i><span style="width:{{ (100 * h_ / (h_ + a_))|round }}%"></span></i><i><span style="width:{{ (100 * a_ / (h_ + a_))|round }}%"></span></i></div></div><b>{{ a_|round|int }} %</b></div>
+{% endif %}
+<p class="muted small" style="margin-top:10px">Rojo: {{ m.home }} · Blanco: {{ m.away }}</p>
 </section>

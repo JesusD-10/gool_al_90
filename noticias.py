@@ -98,12 +98,15 @@ class Metadatos(HTMLParser):
 ERRORES_RED = (OSError, ValueError, TypeError, HTTPException, ET.ParseError, URLError)
 
 
+VENTANA_DIAS = 3
+
+
 def buscar(red, nombre, idioma):
     if idioma == "en":
-        consulta = f'"{nombre}" football -women -basketball when:7d'
+        consulta = f'"{nombre}" football -women -basketball when:{VENTANA_DIAS}d'
         region = dict(hl="en", gl="US", ceid="US:en")
     else:
-        consulta = f'"{nombre}" fútbol -femenino -"Liga F" -baloncesto when:7d'
+        consulta = f'"{nombre}" fútbol -femenino -"Liga F" -baloncesto when:{VENTANA_DIAS}d'
         region = dict(hl="es-419", gl="PE", ceid="PE:es-419")
     cuerpo, _ = red.leer("https://news.google.com/rss/search?" + urlencode(dict(q=consulta, **region)))
     for n in ET.fromstring(cuerpo).findall("./channel/item")[:10]:
@@ -194,17 +197,25 @@ def decidir(db, equipo, n, ctx, umbral):
 def actualizar(db, c, dias, consultas, umbral):
     ahora = datetime.now(UTC)
     hasta = (ahora.astimezone(LIMA).date() + timedelta(days=dias)).isoformat()
-    partidos = c.execute("""SELECT local_id,visita_id FROM partidos WHERE julianday(kickoff)>=julianday(?)
+    partidos = c.execute("""SELECT local_id,visita_id,fecha FROM partidos WHERE julianday(kickoff)>=julianday(?)
                             AND fecha<=? ORDER BY kickoff,id""", (ahora.isoformat(), hasta))
-    equipos = dict.fromkeys(i for fila in partidos for i in fila if i)
+    # Primero los equipos que juegan antes (hoy, luego mañana...): el orden por inicio ya lo garantiza.
+    equipos = {}
+    for local, visita, dia in partidos:
+        for i in (local, visita):
+            if i:
+                equipos.setdefault(i, dia)
+    manana = (ahora.astimezone(LIMA).date() + timedelta(days=1)).isoformat()
     red = Red()
     llamadas = aceptadas = descartadas = fallos = 0
-    for equipo in equipos:
+    for equipo, dia in equipos.items():
         ctx = contexto(c, equipo, ahora.isoformat(), hasta)
+        # Partido hoy o mañana: caché de 2 horas; si no, de 6.
+        vigencia = 7200 if dia <= manana else 21600
         for idioma in (["es"] if ctx["pais"].casefold() in HISPANOS else ["es","en"]):
             if llamadas >= consultas:
                 break
-            reciente = time.time()-21600
+            reciente = time.time()-vigencia
             if db.execute("""SELECT 1 FROM cache_idiomas WHERE equipo_id=? AND idioma=? AND ultima>?
                               UNION ALL SELECT 1 FROM cache WHERE equipo_id=? AND ultima>?""",
                           (equipo,idioma,reciente,equipo,reciente)).fetchone():
@@ -280,12 +291,15 @@ if __name__ == "__main__":
     parser.add_argument("--dias", type=int, default=3)
     parser.add_argument("--max-consultas", type=int, default=200)
     parser.add_argument("--umbral", type=float, default=0.6)
+    parser.add_argument("--ventana-dias", type=int, default=3,
+                        help="Antigüedad máxima de las noticias que se piden a Google News (when:Nd).")
     parser.add_argument("--max-ia", type=int, default=100,
                         help="Tope de revisiones con Claude Haiku por ejecución (0 la desactiva).")
     modo = parser.add_mutually_exclusive_group()
     modo.add_argument("--revisar", type=int)
     modo.add_argument("--reclasificar", action="store_true")
     args = parser.parse_args()
+    VENTANA_DIAS = max(1, args.ventana_dias)
     if min(args.dias, args.max_consultas, args.revisar or 0) < 0 or not 0 <= args.umbral <= 1:
         parser.error("Comprueba los límites y el umbral (0 a 1).")
     with closing(sqlite3.connect(RUTA)) as db, closing(catalogo.conectar()) as c:
