@@ -151,3 +151,15 @@ Para programarlo, abre **Programador de tareas → Crear tarea**. Elige la cuent
 ### Revisión de noticias con Claude
 
 Si el `.env` de la carpeta superior tiene `API_KEY_CLAUDE`, `noticias.py` pasa cada noticia aceptada por el modelo local a Claude Haiku 5.5, que confirma el club, la clasifica y la resume en español. `--max-ia N` limita las llamadas por ejecución (100 por defecto; `--max-ia 0` la desactiva). Cada revisión se guarda y no se vuelve a pagar.
+
+## Espacios publicitarios
+
+Toda página tiene tres espacios: una banda superior (728×90), una columna lateral (300×600, solo en pantallas de más de 1280 px) y una banda inferior (728×90). Los usuarios Pro no ven anuncios. Cada espacio se configura con variables de entorno:
+
+| Variable | Uso |
+|---|---|
+| `GOOL_ADSENSE_CLIENT` | ID de editor de AdSense (`ca-pub-…`). Activa el script y `/ads.txt`. |
+| `GOOL_AD_SLOT_SUPERIOR`, `GOOL_AD_SLOT_LATERAL`, `GOOL_AD_SLOT_INFERIOR` | ID de cada bloque de AdSense. |
+| `GOOL_AD_SUPERIOR_IMG` y `GOOL_AD_SUPERIOR_URL` (igual con `LATERAL` e `INFERIOR`) | Patrocinador directo: imagen (`https://…` o `/static/…`) y enlace `https://`. Tiene prioridad sobre AdSense. |
+| `GOOL_AD_CONTACTO` | Enlace «Anuncia en Gool al 90» de los espacios vacíos (por ejemplo, `https://t.me/…` o `mailto:…`). |
+| `GOOL_ANUNCIOS=0` | Oculta todos los espacios. |

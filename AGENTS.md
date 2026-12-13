@@ -26,6 +26,7 @@ Gool al 90 es una web de análisis de fútbol para apuestas, con estilo Flashsco
 | `api.py` | API JSON v1 para las apps (documentada en `API.md`). |
 | `conexion.py` / `datos.py` | Acceso de solo lectura a PostgreSQL (`psql`) y a un respaldo (`pg_restore`). |
 | `templates/`, `static/estilo.css` | Interfaz: Jinja2 y CSS propio, sin frameworks. |
+| `templates/_anuncio.html` y `app.anuncios()` | Espacios publicitarios superior, lateral e inferior (AdSense, patrocinador directo o recuadro «Tu marca aquí»). Los Pro no ven anuncios. Variables en `README.md`. |
 | `vivo.py` / `vivo.sqlite` | Recolector con presupuesto de API-Football y football-data.org: agenda, resultados, estadísticas, eventos, alineaciones y cuotas en nuestra base `vivo.sqlite` (no va a Git). `python vivo.py estado` resume el día. |
 | `actualizar_todo.py` | Orquestador: `vivo.py` → `generar.py` (PostgreSQL o respaldo válido, más `vivo.sqlite`) → `noticias.py`. Registra en `privado/actualizaciones.log`. |
 | `noticias.py` / `noticias.sqlite` | Colector gratuito de Google News RSS en español e inglés (últimos 3 días), primero los equipos que juegan antes, con caché de 2 h para los que juegan hoy o mañana y de 6 h para el resto, y auditoría local por asociación. |

@@ -238,3 +238,22 @@ ul.factors{margin:0;padding-left:18px;display:grid;gap:8px;line-height:1.5}
 .alineacion{list-style:none;margin:4px 0 0;padding:0;columns:2;column-gap:14px}
 .alineacion li{padding:3px 0;break-inside:avoid}
 .alineacion b{display:inline-block;min-width:22px;color:#ff2b20}
+
+/* Espacios publicitarios: banda superior, columna lateral (pantallas anchas) e inferior */
+.con-lateral{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+.con-lateral.sin-lateral{grid-template-columns:minmax(0,1fr)}
+.contenido{min-width:0}
+.ad{background:var(--panel,#141416);border:1px solid #222226;border-radius:12px;padding:6px 8px 8px;text-align:center;overflow:hidden}
+.ad small{display:block;font-size:.62rem;letter-spacing:.14em;text-transform:uppercase;color:#77777f;margin-bottom:4px}
+.ad img{max-width:100%;height:auto;display:block;margin:auto;border-radius:8px}
+.ad-superior{margin-bottom:18px;min-height:110px}
+.ad-inferior{margin-top:22px;min-height:110px}
+.ad-lateral{position:sticky;top:76px;min-height:620px}
+.ad-vacio{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;height:100%;min-height:90px;
+  border:1px dashed #33333a;border-radius:8px;color:#a0a0aa;font-size:.85rem}
+.ad-lateral .ad-vacio{min-height:590px}
+.ad-vacio b{color:#fff;font-size:1rem}
+.ad-vacio a{color:#ff2b20;font-weight:700}
+main{max-width:1600px}
+@media (max-width:1280px){.con-lateral{grid-template-columns:minmax(0,1fr)}.ad-lateral{display:none}}
+@media (max-width:560px){.ad-superior,.ad-inferior{min-height:70px}}

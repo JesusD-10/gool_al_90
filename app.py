@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from nucleo import (DATA, DatosInvalidos, analisis_visible, autenticar, cobro_activo, database, es_pro,
                     guardar_captura, payment_ready, registrar, seleccion, telegram, ultimo_pago)
-from flask import Flask, abort, flash, g, redirect, render_template, request, send_file, session, url_for
+from flask import Flask, abort, flash, g, Response, redirect, render_template, request, send_file, session, url_for
 
 import catalogo
 from api import api
@@ -121,9 +121,44 @@ def sin_catalogo(error):
     return render_template("vacio.html", mensaje=str(error)), 503
 
 
+ESPACIOS = {"superior": "728×90", "lateral": "300×600", "inferior": "728×90"}
+
+
+def anuncios():
+    """Espacios publicitarios. Cada uno puede ser un bloque de AdSense (GOOL_ADSENSE_CLIENT y
+    GOOL_AD_SLOT_<ESPACIO>), un patrocinador directo (GOOL_AD_<ESPACIO>_IMG y GOOL_AD_<ESPACIO>_URL) o,
+    sin configurar, un recuadro «Anuncia aquí». GOOL_ANUNCIOS=0 los oculta; los usuarios Pro no ven anuncios."""
+    if os.getenv("GOOL_ANUNCIOS", "1") == "0" or getattr(g, "pro", False):
+        return {}
+    cliente = os.getenv("GOOL_ADSENSE_CLIENT", "").strip()
+    espacios = {}
+    for nombre, medida in ESPACIOS.items():
+        clave = nombre.upper()
+        imagen, enlace = os.getenv(f"GOOL_AD_{clave}_IMG", "").strip(), os.getenv(f"GOOL_AD_{clave}_URL", "").strip()
+        bloque = os.getenv(f"GOOL_AD_SLOT_{clave}", "").strip()
+        if imagen.startswith("https://") or imagen.startswith("/static/"):
+            espacios[nombre] = {"tipo": "propio", "imagen": imagen, "enlace": enlace if enlace.startswith("https://") else None,
+                                "medida": medida}
+        elif cliente and bloque:
+            espacios[nombre] = {"tipo": "adsense", "cliente": cliente, "bloque": bloque, "medida": medida}
+        else:
+            espacios[nombre] = {"tipo": "vacio", "medida": medida, "contacto": os.getenv("GOOL_AD_CONTACTO", "").strip()}
+    return espacios
+
+
+@app.get("/ads.txt")
+def ads_txt():
+    cliente = os.getenv("GOOL_ADSENSE_CLIENT", "").strip().removeprefix("ca-")
+    if not cliente:
+        return Response("", mimetype="text/plain"), 404
+    return Response(f"google.com, {cliente}, DIRECT, f08c47fec0942fa0\n", mimetype="text/plain")
+
+
 @app.context_processor
 def settings():
-    return dict(telegram=telegram(), paid=cobro_activo(), pestanas=PESTANAS)
+    espacios = anuncios()
+    return dict(telegram=telegram(), paid=cobro_activo(), pestanas=PESTANAS, anuncios=espacios,
+                adsense=next((e["cliente"] for e in espacios.values() if e["tipo"] == "adsense"), None))
 
 
 @app.get("/")
