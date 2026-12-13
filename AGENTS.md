@@ -47,6 +47,11 @@ python app.py                                              # http://127.0.0.1:80
 
 ## Datos
 
+- `competiciones.py` define las 31 competiciones de seguimiento y sus prioridades. Los 23 IDs con `verificado=True` tienen correspondencia en los mapeos de API-Football del respaldo del 8 de diciembre. Los otros ocho requieren confirmación del proveedor. La lista se une a la agenda para formar `meta.providerLeagues`.
+- `vivo.py rellenar` recupera por competición y fecha de football-data.org y anota los intervalos procesados en `vivo.sqlite`. Simulación, límites y recuperación se describen en `README.md`. Los datos nuevos pertenecen a esta aplicación; `sportsdata_db` solo se lee.
+- `actualizar_todo.py` usa `generar.py --completar-con` cuando dispone tanto de PostgreSQL como de una copia firmada. Esto conserva lecturas históricas de cuotas y predicciones en la siguiente actualización. Los parámetros de imputación se ajustan en el tramo base y la evaluación del ensamble empieza en un día completo.
+- Al importar se reutiliza la identidad histórica por mapeo o por competición equivalente. Las ligas sin correspondencia reciben un ID estable derivado del proveedor; también se crean equipos y temporadas nuevas. Las identidades sintéticas de club distinguen proveedor e ID. Las predicciones requieren ocho partidos previos de cada club sintético. Las copas respetan el país del equipo cuando se conoce.
+
 - La base de origen es `sportsdata_db`, el PostgreSQL 18 del otro proyecto (SportsData AI). Tiene dos esquemas: `football_history` (184.000 partidos desde 2005, `team_match_stats`, `standings`, `team_news`, logos, alias) y `public` (agenda operativa `operational_fixtures`, predicciones archivadas y cuotas `operational_odds_snapshots`).
 - **Solo se lee.** Las conexiones usan `default_transaction_read_only=on`. No escribas en esa base. Lo que traemos de las API va a **`vivo.sqlite`, que es nuestra**.
 - `generar.py` suma `vivo.sqlite`: añade sus partidos a la agenda y mete al histórico, con su fecha real, los resultados que solo llegaron por las API (`vivo_al_historico`). La ficha toma de ahí `postMatchStats`, `events` y `lineups`. Con `vivo.sqlite`, la fecha de corte es hoy (Lima).
@@ -61,12 +66,12 @@ python app.py                                              # http://127.0.0.1:80
 2. **Secretos.** Las claves de `.env` (PostgreSQL, API-Football, The Odds API, Sportmonks, football-data, Telegram, OpenAI) se usan solo en el servidor. Nunca se imprimen, se registran en logs ni se suben a Git. Lo mismo vale para `privado/`.
 3. **Identidad visual negra y roja.** Fondo negro `#0a0a0b`, paneles `#141416`, acento rojo `#e10600` o `#ff2b20`, texto claro. Las probabilidades siempre llevan porcentaje y etiqueta, sin depender solo del color.
 4. **Contenido Pro.** Con `GOOL_PRO_PAGO=1`, el análisis de los modelos queda solo para Pro: probabilidades, red neuronal, mercados, stake y explicación. Lo gratuito es la jornada, el H2H, la forma, las estadísticas, la clasificación y las noticias. Sin esa variable, todo es gratuito (fase de lanzamiento). La regla vive en `nucleo.analisis_visible`.
-5. **Honestidad.** Las probabilidades son estimaciones. No prometas aciertos. Se muestran las métricas de validación y las «en vivo» en `/modelos`.
+5. **Honestidad.** Las probabilidades son estimaciones. En `/modelos` se distinguen la validación temporal y la reconstrucción sobre partidos terminados del catálogo. La clave histórica `live` de la API identifica esta segunda muestra.
 6. Las API externas de pago (API-Football, The Odds API, Sportmonks) tienen cuota. No las llames en bucle ni sin un presupuesto definido.
 
 ## Modelos
 
-Hay seis modelos base:
+Hay cinco modelos base y una red que combina sus predicciones:
 - Elo con localía;
 - Poisson por ataque y defensa (medias móviles);
 - Dixon-Coles (rho ajustado por máxima verosimilitud);
@@ -93,7 +98,13 @@ En el catálogo del 8 de diciembre, esas selecciones con ventaja **no han rendid
 - Para probar sin tocar las cuentas reales, usa `GOOL_DATA` con una carpeta temporal.
 - Actualiza este archivo, `README.md` y `API.md` cuando cambien.
 
-## Estado (10 de diciembre de 2026)
+## Catálogo activo verificado el 12 de diciembre de 2026
+
+Se combinaron PostgreSQL, el respaldo firmado del 8 de diciembre y la base local `vivo.sqlite`. La agenda reúne 1.737 partidos de 25 competiciones y 450 equipos. Todos tienen ambos clubes y la competición identificados. Hay 1.221 marcadores finales, incluidos 94 recuperados del histórico del respaldo. Quedan 90 partidos pasados en estado pendiente y 11 encuentros con historial insuficiente para publicar pronóstico.
+
+Los modelos base usaron 133.994 partidos. La red final se ajustó con otros 13.411 después de medir su rendimiento en los últimos 2.712 de ese período. Su acierto 1X2 fue del 48,6 % en la prueba temporal y del 52,9 % en la reconstrucción de 1.213 partidos terminados del catálogo. Se validaron la integridad de SQLite, las fichas, los alias y el acceso gratuito y Pro.
+
+## Estado anterior (10 de diciembre de 2026)
 
 **Hecho**
 - Web en negro y rojo con jornada, ligas, equipos, ficha de 7 pestañas y página de modelos.

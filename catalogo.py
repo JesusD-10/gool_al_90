@@ -24,7 +24,7 @@ class SinCatalogo(RuntimeError):
 def conectar():
     if not RUTA.is_file():
         raise SinCatalogo(f"Falta {RUTA.name}. Genera el catálogo con: python generar.py")
-    conn = sqlite3.connect(f"file:{RUTA.as_posix()}?mode=ro", uri=True)
+    conn = sqlite3.connect(RUTA.resolve().as_uri() + "?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     return conn
 

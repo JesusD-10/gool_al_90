@@ -13,6 +13,24 @@ La web local abre en http://127.0.0.1:8090.
 
 ## Datos y modelos
 
+### Competiciones y recuperación de agenda
+
+La lista de seguimiento está en `competiciones.py`. Incluye la Conference League (848) y se combina con las ligas que ya envían los proveedores. La consulta de agenda de API-Football trae todas las competiciones del día. Cuando el presupuesto de detalle es limitado, el recolector atiende primero los partidos de prioridad 1. Los escudos y países de los equipos se conservan cuando los entrega el proveedor.
+
+Para recuperar resultados con football-data.org, prueba el recorrido antes de ejecutar las consultas:
+
+```powershell
+python vivo.py rellenar --desde 2026-10-01 --hasta 2026-12-10 --presupuesto 30 --simular
+python vivo.py rellenar --desde 2026-10-01 --hasta 2026-12-10 --presupuesto 30
+python generar.py --respaldo ..\sportsdata_db.20261208-completo.dump
+```
+
+El relleno divide las fechas en intervalos inclusivos de hasta diez días por competición. El presupuesto predeterminado es de 30 llamadas por ejecución; la cadencia es como máximo de diez por minuto. Puedes repetir el comando para avanzar a los intervalos históricos pendientes. Escribe en `vivo.sqlite`. El último comando combina el respaldo y esa base propia y **reemplaza el catálogo de la web**. Para inspeccionar los resultados primero, añade `--salida privado/catalogo-revision.sqlite`.
+
+En el plan de API-Football de este proyecto se consulta desde ayer hasta mañana. La Conference League carece de un identificador de football-data.org habilitado en el relleno. Los encuentros guardados se conservan y la cobertura futura crece con `python vivo.py actualizar`. Para recuperar fechas anteriores a esa ventana hace falta cobertura histórica de otro plan o proveedor.
+
+Sportmonks queda como alternativa por evaluar. SportsData AI dispone de un cliente que pagina `fixtures/between/{inicio}/{fin}` y controla la cuota restante. Antes de integrarlo conviene confirmar la cobertura de la competición en la suscripción, mapear sus IDs de liga y equipo y probar un intervalo con un límite de páginas.
+
 `generar.py` crea `catalogo.sqlite`, el archivo que leen la web y la API. Puede leer de dos fuentes:
 
 - **PostgreSQL** del `.env` de la carpeta superior: `python generar.py`.
@@ -21,6 +39,9 @@ La web local abre en http://127.0.0.1:8090.
 Opciones del generador:
 - `--fecha AAAA-MM-DD` fija la fecha de corte. Por defecto se toma del nombre del respaldo, o es el día actual si se lee de PostgreSQL.
 - `--salida RUTA` cambia dónde se escribe el catálogo.
+- `--completar-con RUTA.dump` combina el histórico y la agenda de PostgreSQL con partidos y lecturas prepartido del respaldo firmado. PostgreSQL tiene preferencia al coincidir un partido o una predicción. Las cuotas se consolidan por casa y selección. El proceso vuelve a ajustar los modelos con el histórico y evalúa los pronósticos por orden de fecha.
+
+Si falta el marcador de un encuentro pasado, el generador busca un resultado final en el histórico del respaldo. Exige la misma competición y edición, ambos clubes en el mismo orden y una fecha que coincida con un margen de un día. Solo incorpora coincidencias únicas. También recupera sus estadísticas disponibles para los análisis de fechas posteriores.
 
 Tarda unos dos minutos. Al terminar imprime las métricas de cada modelo. La web toma el catálogo nuevo sin reiniciar.
 
@@ -39,7 +60,7 @@ Los mercados de goles, marcador exacto, ambos anotan, remates, remates al arco, 
 - `/`: jornada por fecha, con filtros por liga, estado y equipo.
 - `/partido/ID`: ficha con las pestañas Resumen, Análisis IA (incluye probabilidades), H2H, Forma, Estadísticas, Clasificación y Noticias.
 - `/ligas`, `/liga/ID` y `/equipo/ID`: clasificación, resultados y próximos partidos. El selector de temporada abre el archivo de resultados completos y la posición y los promedios del equipo durante esa edición.
-- `/modelos`: metodología y métricas de validación y en vivo.
+- `/modelos` muestra la metodología, el tamaño de la prueba temporal reservada y el rendimiento retrospectivo en los partidos terminados del catálogo.
 - `/cuenta`: registro, inicio de sesión y suscripción Pro.
 
 ## API para apps móviles

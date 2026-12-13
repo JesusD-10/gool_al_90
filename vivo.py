@@ -4,13 +4,14 @@ import json
 import sqlite3
 import time
 from contextlib import closing
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from conexion import Archivo, ROOT, entorno
+from competiciones import COMPETICIONES, POR_AF, POR_FD, ligas_efectivas
 
 UTC = timezone.utc
 LIMA = timezone(timedelta(hours=-5))
@@ -45,7 +46,13 @@ def preparar(db):
     CREATE TABLE IF NOT EXISTS llamadas(proveedor TEXT,endpoint TEXT,parametros TEXT,fecha TEXT,estado_http INTEGER,unidades INTEGER);
     CREATE INDEX IF NOT EXISTS llamadas_fecha ON llamadas(fecha,proveedor);
     CREATE TABLE IF NOT EXISTS limites(proveedor TEXT PRIMARY KEY,hasta TEXT);
+    CREATE TABLE IF NOT EXISTS rellenos(endpoint TEXT,parametros TEXT,terminado TEXT,
+      PRIMARY KEY(endpoint,parametros));
     """)
+    columnas = {r["name"] for r in db.execute("PRAGMA table_info(partidos)")}
+    for campo in ("local_logo", "visita_logo", "local_pais", "visita_pais"):
+        if campo not in columnas:
+            db.execute(f"ALTER TABLE partidos ADD COLUMN {campo} TEXT")
 
 
 def actualizar_fila(db, tabla, valores):
@@ -79,9 +86,18 @@ def guardar_partidos(db, proveedor, filas, ligas, ahora):
         if str(liga["id"]) not in ligas or not local.get("id") or not visita.get("id"):
             continue
         inicio = instante(inicio)
-        actualizar_fila(db, "partidos", (proveedor, ident, inicio.astimezone(LIMA).date().isoformat(),
+        valores = (proveedor, ident, inicio.astimezone(LIMA).date().isoformat(),
             inicio.isoformat(), liga["id"], temporada, local["id"], visita["id"], local["name"], visita["name"],
-            goles.get("home"), goles.get("away"), ht.get("home"), ht.get("away"), estado, ronda, estadio, ahora.isoformat()))
+            goles.get("home"), goles.get("away"), ht.get("home"), ht.get("away"), estado, ronda, estadio, ahora.isoformat(),
+            local.get("logo") or local.get("crest"), visita.get("logo") or visita.get("crest"),
+            local.get("country") or (local.get("area") or {}).get("name"),
+            visita.get("country") or (visita.get("area") or {}).get("name"))
+        previos = db.execute("""SELECT local_logo,visita_logo,local_pais,visita_pais FROM partidos
+            WHERE proveedor=? AND id_proveedor=? AND local_proveedor=? AND visita_proveedor=?""",
+            (proveedor, ident, local["id"], visita["id"])).fetchone()
+        if previos:
+            valores = (*valores[:-4], *(v or antiguo for v, antiguo in zip(valores[-4:], previos)))
+        actualizar_fila(db, "partidos", valores)
 
 
 def guardar_detalle(db, tipo, partido, filas, ahora):
@@ -133,12 +149,12 @@ def ligas_catalogo():
         with closing(catalogo.conectar()) as db:
             fila = db.execute("SELECT valor FROM meta WHERE clave='providerLeagues'").fetchone()
             if fila:
-                return json.loads(fila[0])
+                return ligas_efectivas(json.loads(fila[0]))
     # Primera ejecución con un catálogo antiguo que aún no guarda los IDs de liga.
     for ruta in sorted(ROOT.parent.glob("sportsdata_db.*.dump"), reverse=True):
-        return ligas_agenda(Archivo(ruta).filas("operational_fixtures", columnas=["competition"]))
+        return ligas_efectivas(ligas_agenda(Archivo(ruta).filas("operational_fixtures", columnas=["competition"])))
     from conexion import Postgres
-    return ligas_agenda(Postgres().filas("operational_fixtures", columnas=["competition"]))
+    return ligas_efectivas(ligas_agenda(Postgres().filas("operational_fixtures", columnas=["competition"])))
 
 
 def solicitar(proveedor, endpoint, parametros, clave):
@@ -242,11 +258,11 @@ class Colector:
         filas = self.pedir(FD, "/v4/matches", dateFrom=fecha(-3), dateTo=fecha(7))
         with self.db:
             guardar_partidos(self.db, FD, filas, ligas[FD], self.reloj())
-        faltan = [r[0] for r in self.db.execute("""SELECT id_proveedor FROM partidos p WHERE proveedor=?
+        faltan = self.db.execute("""SELECT id_proveedor,liga_proveedor FROM partidos p WHERE proveedor=? AND fecha BETWEEN ? AND ?
             AND estado='finished' AND NOT EXISTS(SELECT 1 FROM estadisticas e WHERE e.proveedor=p.proveedor
-            AND e.id_proveedor=p.id_proveedor) ORDER BY fecha DESC, id_proveedor""", (AF,))]
+            AND e.id_proveedor=p.id_proveedor) ORDER BY fecha DESC, id_proveedor""", (AF, fecha(-1), fecha(1)))
         # El plan gratuito no admite ids=a-b-c: una llamada por partido, que trae estadísticas, eventos y alineaciones.
-        for ident in faltan:
+        for ident, _ in sorted(faltan, key=lambda r: POR_AF[r[1]].prioridad if r[1] in POR_AF else 3):
             if self.restantes <= 0:
                 break
             filas = self.pedir(AF, "/fixtures", id=ident, timezone="America/Lima")
@@ -272,13 +288,58 @@ class Colector:
                 guardar_cuotas(self.db,p,filas,self.reloj())
 
 
+def plan_relleno(desde, hasta):
+    while desde <= hasta:
+        fin = min(desde + timedelta(days=9), hasta)
+        for c in sorted(COMPETICIONES, key=lambda c: c.prioridad):
+            if c.fd:
+                yield f"/v4/competitions/{c.fd}/matches", {"dateFrom": desde.isoformat(), "dateTo": fin.isoformat()}
+        desde = fin + timedelta(days=1)
+
+
+def rellenar(colector, desde, hasta):
+    # El límite de este recorrido lo fija --presupuesto. pedir mantiene la cadencia común de FD.
+    colector.topes[FD] = float("inf")
+    for endpoint, params in plan_relleno(desde, hasta):
+        if colector.restantes <= 0:
+            break
+        if colector.db.execute("""SELECT 1 FROM rellenos WHERE endpoint=? AND parametros=?
+                AND terminado>=?""", (endpoint, urlencode(params),
+                (date.fromisoformat(params["dateTo"]) + timedelta(days=2)).isoformat())).fetchone():
+            continue
+        if colector.simular:
+            print(FD, endpoint, urlencode(params))
+            colector.restantes -= 1
+            continue
+        if not colector.claves[FD]:
+            raise SystemExit("Falta la credencial de football-data.org.")
+        limite = colector.db.execute("SELECT hasta FROM limites WHERE proveedor=?", (FD,)).fetchone()
+        if limite:
+            espera = (instante(limite[0]) - colector.reloj()).total_seconds()
+            if espera > 65:
+                raise SystemExit(f"football-data.org en pausa hasta {limite[0]}. Repite el comando después.")
+            if espera > 0:
+                time.sleep(espera)
+        previas = colector.restantes
+        filas = colector.pedir(FD, endpoint, **params)
+        if colector.fallos or previas == colector.restantes:
+            raise SystemExit(f"Relleno interrumpido en {endpoint} {urlencode(params)}. Repite el comando para continuar.")
+        with colector.db:
+            guardar_partidos(colector.db, FD, filas, POR_FD, colector.reloj())
+            actualizar_fila(colector.db, "rellenos", (endpoint, urlencode(params), colector.reloj().isoformat()))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("accion", choices=["actualizar","estado"])
-    parser.add_argument("--presupuesto", type=int, default=80)
+    parser.add_argument("accion", choices=["actualizar","estado","rellenar"])
+    parser.add_argument("--desde", type=date.fromisoformat)
+    parser.add_argument("--hasta", type=date.fromisoformat)
+    parser.add_argument("--presupuesto", type=int)
     parser.add_argument("--simular", action="store_true")
     parser.add_argument("--base", type=Path, default=RUTA)
     args = parser.parse_args()
+    if args.accion == "rellenar" and (not args.desde or not args.hasta or args.desde > args.hasta):
+        parser.error("rellenar requiere --desde y --hasta en orden cronológico")
     efimera = args.simular or args.accion == "estado"
     with closing(sqlite3.connect(":memory:" if efimera else args.base)) as db:
         if efimera and args.base.exists():
@@ -294,8 +355,12 @@ def main():
                 AND NOT EXISTS(SELECT 1 FROM estadisticas e WHERE (p.proveedor,p.id_proveedor)=(e.proveedor,e.id_proveedor))""").fetchone()[0])
             print("Última actualización:",db.execute("SELECT max(actualizado) FROM partidos").fetchone()[0] or "sin datos")
         else:
-            colector = Colector(db, entorno(), args.presupuesto, args.simular)
-            colector.actualizar(ligas_catalogo())
+            presupuesto = args.presupuesto if args.presupuesto is not None else (30 if args.accion == "rellenar" else 80)
+            colector = Colector(db, {} if args.simular else entorno(), presupuesto, args.simular)
+            if args.accion == "rellenar":
+                rellenar(colector, args.desde, args.hasta)
+            else:
+                colector.actualizar(ligas_catalogo())
             return int(bool(colector.fallos))
     return 0
 

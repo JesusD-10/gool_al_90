@@ -58,10 +58,10 @@ def main():
     args = parser.parse_args()
     anotar("Inicio de la actualización")
     paso("Datos en vivo", ["vivo.py", "actualizar", "--presupuesto", str(args.presupuesto)], 1800)
+    respaldo = respaldo_valido()
     if Postgres().disponible():
-        generar = ["generar.py"]
+        generar = ["generar.py", "--completar-con", str(respaldo)] if respaldo else ["generar.py"]
     else:
-        respaldo = respaldo_valido()
         generar = ["generar.py", "--respaldo", str(respaldo)] if respaldo else None
     if generar:
         paso("Catálogo", generar, 3600)

@@ -29,6 +29,8 @@ La API JSON alimenta las apps Android e iOS. La sirve el mismo proceso que la we
 
 ## Endpoints
 
+Los IDs de liga, equipo y temporada son enteros opacos que pueden superar 32 bits. Úsalos tal como llegan en la respuesta, incluidos los de entidades creadas a partir de un proveedor. Una ficha accesible puede devolver `analysis: null` con `analysisLocked: false` si el club nuevo aún carece de suficientes partidos anteriores. El país y el escudo también pueden faltar cuando el proveedor los desconoce.
+
 | Método | Ruta | Sesión | Descripción |
 |---|---|---|---|
 | GET | `/estado` | no | Fecha de corte, `refreshedAt` (última actualización real), días con partidos, fuente de datos, `analysisLocked`, Telegram y pagos. |
@@ -37,7 +39,7 @@ La API JSON alimenta las apps Android e iOS. La sirve el mismo proceso que la we
 | GET | `/ligas` | no | Ligas con partidos en el catálogo. |
 | GET | `/ligas/{id}?temporada=ID` | opcional | Clasificación actual, resultados recientes y próximos partidos. |
 | GET | `/equipos/{id}?temporada=ID` | opcional | Datos del equipo, posición, promedios, últimos resultados y próximos partidos. |
-| GET | `/modelos` | no | Ventanas de entrenamiento, rho de Dixon-Coles, métricas de validación y en vivo de cada modelo y `valueBets`: rendimiento real de las selecciones con ventaja, por mercado. |
+| GET | `/modelos` | no | Períodos de entrenamiento y prueba, rho de Dixon-Coles, métricas de la prueba temporal (`evaluation`) y de los partidos terminados del catálogo (`live`). `valueBets` recoge el rendimiento simulado de las selecciones con ventaja por mercado. |
 | POST | `/registro` | no | JSON `{email, password, firstName, lastName, phone}`. Responde `201`, `409` (correo ya registrado) o `422`. |
 | POST | `/login` | no | JSON `{email, password}`. Responde `200`, `401` o `429`. |
 | POST | `/logout` | sí | Revoca el token. Responde `204`. |

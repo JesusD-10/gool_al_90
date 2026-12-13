@@ -103,9 +103,9 @@ class RedNeuronal:
     def fit(self, X, y, validacion=0.15, paciencia=12):
         """Con `validacion` > 0 reserva el último tramo (orden cronológico) y para cuando deja de mejorar."""
         rng = np.random.default_rng(self.semilla)
-        self.esc = Estandarizador().fit(X)
+        corte = int(len(X) * (1 - validacion)) if validacion else len(X)
+        self.esc = Estandarizador().fit(X[:corte])
         Xs = self.esc.transform(X)
-        corte = int(len(Xs) * (1 - validacion)) if validacion else len(Xs)
         Xt, yt, Xv, yv = Xs[:corte], y[:corte], Xs[corte:], y[corte:]
         tamanos = [Xs.shape[1], *self.ocultas, 3]
         self.W = [rng.normal(0, math.sqrt(2 / a), (a, b)) for a, b in zip(tamanos, tamanos[1:])]

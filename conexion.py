@@ -38,6 +38,33 @@ class Archivo:
             yield {k: row[k] for k in columnas} if columnas else row
 
 
+class HistoricoComplementado:
+    """PostgreSQL manda en identidades y resultados. Recupera lecturas deportivas archivadas."""
+    def __init__(self, actual, archivo):
+        self.actual = actual
+        self.archivo = archivo
+
+    def filas(self, tabla, esquema="public", columnas=None):
+        if esquema != "public" or tabla not in {
+            "operational_fixtures", "operational_prediction_snapshots",
+            "operational_odds_snapshots", "api_football_odds",
+        }:
+            yield from self.actual.filas(tabla, esquema, columnas)
+            return
+        identificador = {"operational_fixtures": "match_id",
+                         "operational_prediction_snapshots": "snapshot_id"}.get(tabla)
+        presentes = set()
+        for fila in self.actual.filas(tabla, esquema, columnas):
+            if identificador:
+                presentes.add(fila[identificador])
+            yield fila
+        # Los mercados se reducen en generar.py a la última lectura válida
+        # por partido, casa y selección; ante timestamps iguales gana PostgreSQL.
+        for fila in self.archivo.filas(tabla, esquema, columnas):
+            if identificador is None or fila[identificador] not in presentes:
+                yield fila
+
+
 class Postgres:
     def __init__(self):
         self.source = "PostgreSQL"

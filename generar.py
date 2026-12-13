@@ -19,12 +19,15 @@ import unicodedata
 from bisect import bisect_left
 from collections import Counter, defaultdict, deque
 from datetime import date, datetime, timedelta, timezone
+from difflib import get_close_matches
 from pathlib import Path
 
 import numpy as np
 
 import modelos as M
-from conexion import Archivo, Postgres
+from conexion import Archivo, HistoricoComplementado, Postgres
+from competiciones import POR_PROVEEDOR, ligas_efectivas
+from vivo import ligas_agenda
 
 ROOT = Path(__file__).resolve().parent
 LIMA = timezone(timedelta(hours=-5))
@@ -104,13 +107,34 @@ def _dias(a, b):
 
 # ---------------------------------------------------------------- carga
 
+def estadisticas_partidos(fuente, correspondencias=None):
+    stats = {}
+    columnas = ["match_id", "team_id", "stats_scope", "possession_pct", "shots_total", "shots_on_target", "corners",
+                "fouls", "yellow_cards", "red_cards", "xg"]
+    for f in fuente.filas("team_match_stats", "football_history", columnas):
+        clave = (int(f["match_id"]), int(f["team_id"]))
+        if correspondencias is not None:
+            clave = correspondencias.get(clave)
+            if clave is None:
+                continue
+        amarillas, rojas = _int(f["yellow_cards"]), _int(f["red_cards"])
+        fila = {"shots": _int(f["shots_total"]), "sot": _int(f["shots_on_target"]), "corners": _int(f["corners"]),
+                "fouls": _int(f["fouls"]), "poss": _float(f["possession_pct"]), "xg": _float(f["xg"]),
+                "cards": None if amarillas is None and rojas is None else (amarillas or 0) + (rojas or 0)}
+        llenos = sum(v is not None for v in fila.values()) + (f["stats_scope"] == "regulation")
+        if clave not in stats or llenos > stats[clave][0]:
+            stats[clave] = (llenos, fila)
+    return {k: v for k, (_, v) in stats.items()}
+
+
 def cargar(fuente):
     d = {}
     F = fuente.filas
     log("Leyendo países, competiciones, temporadas y equipos")
     paises = {int(f["id"]): f["name"] for f in F("countries", "football_history", ["id", "name"])}
-    d["comps"] = {int(f["id"]): {"nombre": f["name"], "pais": paises.get(_int(f["country_id"])), "tipo": f["kind"]}
-                  for f in F("competitions", "football_history", ["id", "name", "country_id", "kind"])}
+    d["comps"] = {int(f["id"]): {"nombre": f["name"], "slug": f["slug"],
+                  "pais": paises.get(_int(f["country_id"])), "tipo": f["kind"]}
+                  for f in F("competitions", "football_history", ["id", "slug", "name", "country_id", "kind"])}
     d["temporadas"] = {int(f["id"]): {"comp": int(f["competition_id"]), "etiqueta": f["label"]}
                        for f in F("seasons", "football_history", ["id", "competition_id", "label"])}
     d["equipos"] = {int(f["id"]): {"nombre": f["name"], "pais": paises.get(_int(f["country_id"])),
@@ -146,9 +170,11 @@ def cargar(fuente):
     fuentes = {f["slug"]: int(f["id"]) for f in F("sources", "football_history", ["id", "slug"])}
     utiles = {fuentes[s] for slugs in PROVEEDORES.values() for s in slugs if s in fuentes}
     d["slug_fuente"] = fuentes
-    d["mapeo"] = {(int(f["source_id"]), f["external_id"]): int(f["internal_id"])
-                  for f in F("mappings", "football_history", ["entity_type", "source_id", "external_id", "internal_id"])
-                  if f["entity_type"] == "team" and _int(f["source_id"]) in utiles and f["internal_id"]}
+    d["mapeo"], d["mapeo_comp"] = {}, {}
+    for f in F("mappings", "football_history", ["entity_type", "source_id", "external_id", "internal_id"]):
+        if f["entity_type"] in ("team", "competition") and _int(f["source_id"]) in utiles and f["internal_id"]:
+            indice = d["mapeo"] if f["entity_type"] == "team" else d["mapeo_comp"]
+            indice[int(f["source_id"]), f["external_id"]] = int(f["internal_id"])
 
     log("Leyendo partidos históricos")
     partidos = []
@@ -177,19 +203,7 @@ def cargar(fuente):
     d["por_id"] = {m["id"]: m for m in partidos}
 
     log("Leyendo estadísticas de equipo por partido")
-    stats = {}
-    columnas = ["match_id", "team_id", "stats_scope", "possession_pct", "shots_total", "shots_on_target", "corners",
-                "fouls", "yellow_cards", "red_cards", "xg"]
-    for f in F("team_match_stats", "football_history", columnas):
-        clave = (int(f["match_id"]), int(f["team_id"]))
-        amarillas, rojas = _int(f["yellow_cards"]), _int(f["red_cards"])
-        fila = {"shots": _int(f["shots_total"]), "sot": _int(f["shots_on_target"]), "corners": _int(f["corners"]),
-                "fouls": _int(f["fouls"]), "poss": _float(f["possession_pct"]), "xg": _float(f["xg"]),
-                "cards": None if amarillas is None and rojas is None else (amarillas or 0) + (rojas or 0)}
-        llenos = sum(v is not None for v in fila.values()) + (f["stats_scope"] == "regulation")
-        if clave not in stats or llenos > stats[clave][0]:
-            stats[clave] = (llenos, fila)
-    d["stats"] = {k: v for k, (_, v) in stats.items()}
+    d["stats"] = estadisticas_partidos(fuente)
 
     log("Leyendo clasificaciones oficiales y noticias")
     d["oficial"] = defaultdict(list)
@@ -207,7 +221,7 @@ def cargar(fuente):
     log("Leyendo agenda operativa, predicciones y cuotas")
     d["agenda"] = list(F("operational_fixtures", "public", [
         "match_id", "match_date", "status", "venue", "round", "kickoff_utc", "home_score_ft", "away_score_ft",
-        "home_score_ht", "away_score_ht", "home_team", "away_team", "competition"]))
+        "home_score_ht", "away_score_ht", "home_team", "away_team", "competition", "season"]))
     ids = {f["match_id"] for f in d["agenda"]}
     d["pred_operativa"] = [f for f in F("operational_prediction_snapshots", "public", [
         "snapshot_id", "canonical_match_id", "model_id", "model_version", "origin", "recorded_at", "generated_at",
@@ -234,6 +248,45 @@ CAMPOS_VIVO = {"posesion": "poss", "remates": "shots", "remates_arco": "sot", "r
 PREFIJO_VIVO = {"api-football": "af-", "football-data.org": ""}
 
 
+def competicion_historica(d, c):
+    # El slug versionado también identifica competiciones sin mapeo del proveedor.
+    comp = d["mapeo_comp"].get((d["slug_fuente"].get("api-football"), str(c.af)))
+    if comp is None and c.fd:
+        for fuente in PROVEEDORES["football-data.org"]:
+            comp = d["mapeo_comp"].get((d["slug_fuente"].get(fuente), str(c.fd)))
+            if comp is not None:
+                break
+    if comp is None:
+        comp = next((i for i, v in d["comps"].items() if v.get("slug") == c.slug), None)
+    if comp is None:
+        candidatos = [(clave_nombre(v["nombre"]), i) for i, v in d["comps"].items()
+                      if clave_nombre(v["pais"]) == clave_nombre(c.pais) and v["tipo"] == c.tipo]
+        nombres = get_close_matches(clave_nombre(c.nombre), [n for n, _ in candidatos], n=2, cutoff=.88)
+        if len(nombres) == 1:
+            comp = next(i for n, i in candidatos if n == nombres[0])
+    if comp is None:
+        comp = 900000 + c.af
+        d["comps"][comp] = dict(nombre=c.nombre, pais=c.pais, tipo=c.tipo, slug=c.slug, sintetica=True)
+    elif not d["comps"][comp]["pais"]:
+        d["comps"][comp]["pais"] = c.pais
+    return comp
+
+
+def temporada_vivo(d, c, temporada):
+    comp = competicion_historica(d, c)
+    anio = int(temporada)
+    etiquetas = [str(anio), f"{anio}/{anio+1}"]
+    if c.pais not in ("Argentina", "Perú", "Brasil", "Ecuador", "Colombia", "Bolivia", "Estados Unidos", "Internacional"):
+        etiquetas.reverse()
+    for etiqueta in etiquetas:
+        for sid, s in d["temporadas"].items():
+            if s["comp"] == comp and s["etiqueta"] == etiqueta:
+                return sid
+    sid = (900000 + c.af) * 10000 + anio
+    d["temporadas"][sid] = {"comp": comp, "etiqueta": str(anio)}
+    return sid
+
+
 def cargar_vivo(d, ruta=RUTA_VIVO):
     """Añade a la agenda los partidos de vivo.sqlite y actualiza estado y marcador de los que ya estaban.
     Guarda estadísticas, eventos, alineaciones y cuotas prepartido por ID de partido de la agenda."""
@@ -250,10 +303,14 @@ def cargar_vivo(d, ruta=RUTA_VIVO):
             competiciones[(c["provider"].lower(), str(c["provider_id"]))] = f["competition"]
     por_id = {f["match_id"]: f for f in d["agenda"]}
     nuevos = 0
+    temporadas = {}
     for p in db.execute("SELECT * FROM partidos"):
         prov = p["proveedor"]
         ident = PREFIJO_VIVO[prov] + str(p["id_proveedor"])
         comp = competiciones.get((prov, str(p["liga_proveedor"])))
+        registro = POR_PROVEEDOR[prov].get(str(p["liga_proveedor"]))
+        if comp is None and registro:
+            comp = {"provider": prov, "provider_id": p["liga_proveedor"], "original_name": registro.nombre}
         if comp is None:
             continue
         estado = p["estado"]
@@ -266,6 +323,17 @@ def cargar_vivo(d, ruta=RUTA_VIVO):
             d["agenda"].append(fila)
             por_id[ident] = fila
             nuevos += 1
+        if registro:
+            clave = (registro.af, p["temporada"])
+            if clave not in temporadas:
+                temporadas[clave] = temporada_vivo(d, registro, p["temporada"])
+            fila["temporada_vivo"] = temporadas[clave]
+        for campo, lado in (("home_team", "local"), ("away_team", "visita")):
+            equipo = _json(fila[campo])
+            for atributo, columna in (("country", lado + "_pais"), ("logo", lado + "_logo")):
+                if columna in p.keys() and p[columna]:
+                    equipo[atributo] = p[columna]
+            fila[campo] = equipo
         fila.update(status=estado, kickoff_utc=p["kickoff_utc"], home_score_ft=p["goles_local"],
                     away_score_ft=p["goles_visita"], home_score_ht=p["ht_local"], away_score_ht=p["ht_visita"])
         d["vivo_equipos"][ident] = (str(p["local_proveedor"]), str(p["visita_proveedor"]))
@@ -301,6 +369,68 @@ def cargar_vivo(d, ruta=RUTA_VIVO):
     return nuevos
 
 
+def recuperar_finales(archivo, d, agenda, fecha_corte):
+    """Cruza marcadores pendientes por edición, fecha y ambos clubes. Los IDs de partido difieren entre copias."""
+    def filas(tabla, *columnas):
+        return archivo.filas(tabla, "football_history", list(columnas))
+
+    paises = {r["id"]: r["name"] for r in filas("countries", "id", "name")}
+    slugs = {r["id"]: r["slug"] for r in filas("competitions", "id", "slug")}
+    ediciones = {r["id"]: (slugs.get(r["competition_id"]), r["label"])
+                 for r in filas("seasons", "id", "competition_id", "label")}
+    clubes = {int(r["id"]): ({clave_nombre(r["name"])}, paises.get(r["country_id"]))
+              for r in filas("teams", "id", "name", "country_id")}
+    for r in filas("team_aliases", "team_id", "alias"):
+        equipo = clubes.get(_int(r["team_id"]))
+        alias = (r["alias"] or "").rsplit(":", 1)[-1].strip()
+        if equipo and alias:
+            equipo[0].add(clave_nombre(alias))
+    por_dia = defaultdict(list)
+    nombres = {}
+    for e in agenda:
+        if e["estado"] not in ("pending", "scheduled") or e["fecha"] > fecha_corte.isoformat():
+            continue
+        temporada = d["temporadas"].get(e["temporada"])
+        if not temporada or not e["local"] or not e["visita"]:
+            continue
+        edicion = (d["comps"][temporada["comp"]]["slug"], temporada["etiqueta"])
+        fecha = date.fromisoformat(e["fecha"])
+        for desfase in (-1, 0, 1):
+            por_dia[edicion, (fecha + timedelta(days=desfase)).isoformat()].append(e)
+        for t in (e["local"], e["visita"]):
+            nombres[t] = {clave_nombre(n) for n in d["equipos"][t]["names"]}
+
+    def coincide(archivado, vigente):
+        aliases, pais = clubes.get(archivado, (set(), None))
+        comunes = aliases & nombres[vigente]
+        pais_actual = d["equipos"][vigente]["pais"]
+        if pais and pais_actual and pais != pais_actual:
+            # El histórico registra AS Monaco por su sede y algunas fuentes por su federación.
+            return {pais, pais_actual} == {"Francia", "Mónaco"} and clave_nombre("AS Monaco") in comunes
+        return any(len(n) >= 4 for n in comunes) or (archivado == vigente and bool(comunes))
+
+    opciones = defaultdict(list)
+    for r in filas("matches", "id", "season_id", "match_date", "date_precision", "home_team_id", "away_team_id",
+                   "status", "home_score_ft", "away_score_ft", "home_score_ht", "away_score_ht"):
+        if (r["status"] != "finished" or r["date_precision"] not in ("day", "datetime")
+                or r["home_score_ft"] is None or r["away_score_ft"] is None):
+            continue
+        for e in por_dia.get((ediciones.get(r["season_id"]), r["match_date"]), ()):
+            if coincide(_int(r["home_team_id"]), e["local"]) and coincide(_int(r["away_team_id"]), e["visita"]):
+                opciones[e["id"]].append(r)
+    usados = Counter(r["id"] for rs in opciones.values() for r in rs)
+    recuperados = []
+    for e in agenda:
+        rs = opciones.get(e["id"], ())
+        if len(rs) == 1 and usados[rs[0]["id"]] == 1:
+            r = rs[0]
+            e.update(estado="finished", gl=int(r["home_score_ft"]), gv=int(r["away_score_ft"]),
+                     htl=_int(r["home_score_ht"]), htv=_int(r["away_score_ht"]), fecha_archivo=r["match_date"])
+            recuperados.append((e, r))
+    log(f"Marcadores finales recuperados del histórico verificado del respaldo: {len(recuperados)}")
+    return recuperados
+
+
 def vivo_al_historico(d, agenda):
     """Los resultados que solo llegaron por las API entran al histórico con su fecha real, para que el Elo,
     la forma, el H2H y la clasificación de los partidos posteriores los tengan en cuenta (nunca los anteriores)."""
@@ -317,7 +447,7 @@ def vivo_al_historico(d, agenda):
         else:
             m = {"id": siguiente, "temporada": e["temporada"],
                  "comp": d["temporadas"].get(e["temporada"], {}).get("comp") if e["temporada"] else None,
-                 "local": e["local"], "visita": e["visita"], "fecha": e["fecha"], "kickoff": e["kickoff"],
+                 "local": e["local"], "visita": e["visita"], "fecha": e.get("fecha_archivo", e["fecha"]), "kickoff": e["kickoff"],
                  "terminado": True, "gl": e["gl"], "gv": e["gv"], "htl": e["htl"], "htv": e["htv"],
                  "ronda": e["ronda"], "grupo": None, "estadio": None, "neutral": False}
             d["partidos"].append(m)
@@ -452,6 +582,12 @@ def vector(f, medias):
 # ---------------------------------------------------------------- agenda
 
 def resolver_agenda(d, fecha_corte):
+    # Correspondencias auditadas en SportDataIA/services/identity/football_data_mapping.py.
+    # Se coteja el nombre de destino para no aplicar un ID a otra versión del histórico.
+    revisados_fd = {"81": (197, "Barcelona"), "1766": (637, "Atletico-MG"),
+                    "610": (940, "Galatasaray"), "2016": (987, "LASK"),
+                    "5721": (2850, "Bodo/Glimt"), "930": (965, "Slavia Praha"),
+                    "1899": (1556, "AEK Athens")}
     indice_pares = defaultdict(list)
     por_equipo = defaultdict(list)
     for m in d["partidos"]:
@@ -466,13 +602,30 @@ def resolver_agenda(d, fecha_corte):
     for t, e in d["equipos"].items():
         nombres_equipo[t].add(clave_nombre(e["nombre"]))
 
+    traducciones = dict(zip(
+        "peru|germany|spain|england|france|italy|netherlands|brazil|usa|united states|denmark|belgium|switzerland|sweden|poland|norway|japan|ireland|finland|ukraine|russia|romania|greece|turkey|czech republic|slovakia|wales".split("|"),
+        "peru|alemania|espana|inglaterra|francia|italia|paises bajos|brasil|estados unidos|estados unidos|dinamarca|belgica|suiza|suecia|polonia|noruega|japon|irlanda|finlandia|ucrania|rusia|rumania|grecia|turquia|chequia|eslovaquia|gales".split("|")))
+
+    def pais_clave(pais):
+        clave = clave_nombre(pais)
+        return traducciones.get(clave, clave)
+
+    def compatible(t, pais):
+        return not pais or pais_clave(d["equipos"][t]["pais"]) == pais_clave(pais)
+
     def resolver(equipo):
         fuentes = [d["slug_fuente"].get(s) for s in PROVEEDORES.get((equipo.get("provider") or "").lower(), ())]
         for fuente in fuentes:
             t = d["mapeo"].get((fuente, str(equipo.get("provider_id"))))
-            if t:
+            if t and (not d["equipos"][t].get("pais") or compatible(t, equipo.get("country"))):
+                return t
+        revisado = revisados_fd.get(str(equipo.get("provider_id"))) if equipo.get("provider") == "football-data.org" else None
+        if revisado:
+            t, nombre = revisado
+            if clave_nombre(d["equipos"].get(t, {}).get("nombre")) == clave_nombre(nombre) and compatible(t, equipo.get("country")):
                 return t
         candidatos = d["alias"].get(clave_nombre(equipo.get("original_name")), set())
+        candidatos = {t for t in candidatos if compatible(t, equipo.get("country"))}
         if len(candidatos) == 1:
             return next(iter(candidatos))
         return candidatos or None
@@ -488,27 +641,39 @@ def resolver_agenda(d, fecha_corte):
                                          for y in b))
         return comunes / max(len(a), len(b))
 
-    def aproximado(nombre, rival, fecha):
+    def aproximado(equipo, rival, fecha, copa):
         """Equipo sin enlace exacto: se busca solo entre quienes jugaron contra su rival en los 18 meses previos,
         para no confundir homónimos de otros países."""
+        nombre, pais = equipo.get("original_name"), equipo.get("country")
         clave = EQUIVALENCIAS.get(clave_nombre(nombre))
         if clave and len(d["alias"].get(clave, ())) == 1:
-            return next(iter(d["alias"][clave]))
+            t = next(iter(d["alias"][clave]))
+            if compatible(t, pais):
+                return t
+        if copa and not pais:
+            return None
         if not rival or isinstance(rival, set):
             return None
         rivales = {m["visita"] if m["local"] == rival else m["local"] for m in por_equipo.get(rival, [])
                    if 0 < _dias(m["fecha"], fecha) <= 550}
         objetivo = nucleo(EQUIVALENCIAS.get(clave_nombre(nombre), nombre))
         puntos = sorted(((max(parecido(objetivo, nucleo(n)) for n in nombres_equipo[t]), t) for t in rivales
-                         if t in nombres_equipo), reverse=True)
+                         if t in nombres_equipo and compatible(t, pais)), reverse=True)
         if puntos and puntos[0][0] >= 0.5 and (len(puntos) == 1 or puntos[1][0] < puntos[0][0]):
             return puntos[0][1]
         return None
 
-    def elegir(candidatos, fecha):
+    def elegir(candidatos, fecha, copa, liga):
         """Entre varios homónimos, el que jugó más cerca de la fecha del partido."""
         if not isinstance(candidatos, set):
             return candidatos
+        if copa:
+            # Una participación anterior en la competición permite desambiguar un alias
+            # compartido (p. ej., Barcelona en España y Ecuador) sin usar el país de la copa.
+            participantes = [t for t in candidatos if liga is not None and any(
+                m["comp"] == liga and m["terminado"] and 0 < _dias(m["fecha"], fecha) <= 550
+                for m in por_equipo.get(t, ()))]
+            return participantes[0] if len(participantes) == 1 else None
         mejor = None
         for t in candidatos:
             jugados = por_equipo.get(t, [])
@@ -522,33 +687,55 @@ def resolver_agenda(d, fecha_corte):
         """Último recurso: equipos del país de la liga que jugaron en el último año y medio."""
         objetivo = nucleo(EQUIVALENCIAS.get(clave_nombre(nombre), nombre))
         puntos = sorted(((max(parecido(objetivo, nucleo(n)) for n in nombres_equipo[t]), t) for t in activos
-                         if d["equipos"].get(t, {}).get("pais") == pais and t in nombres_equipo), reverse=True)
+                         if t in nombres_equipo and compatible(t, pais)), reverse=True)
         if puntos and puntos[0][0] >= 0.5 and (len(puntos) == 1 or puntos[1][0] < puntos[0][0]):
             return puntos[0][1]
         return None
 
     # Primera pasada: enlace exacto y, si falta un equipo, parecido entre los rivales del otro.
     filas = []
+    ligas_registro = {}
+    temporadas_confirmadas = {}
+    for f in d["agenda"]:
+        if f.get("temporada_vivo") and f.get("season"):
+            c, s = _json(f["competition"]), _json(f["season"])
+            temporadas_confirmadas[c.get("provider"), c.get("provider_id"), s.get("provider_id")] = f["temporada_vivo"]
     for f in d["agenda"]:
         inicio = _instante(f["kickoff_utc"])
         fecha = inicio.astimezone(LIMA).date().isoformat() if inicio else (f["match_date"] or "")[:10]
         if not fecha:
             continue
         local, visita, comp = _json(f["home_team"]), _json(f["away_team"]), _json(f["competition"])
-        h, a = elegir(resolver(local), fecha), elegir(resolver(visita), fecha)
+        registro = POR_PROVEEDOR.get((comp.get("provider") or "").lower(), {}).get(str(comp.get("provider_id")))
+        copa = registro and (registro.tipo == "cup" or registro.pais in ("Europa", "Internacional"))
+        liga = None
+        if registro:
+            if registro.af not in ligas_registro:
+                ligas_registro[registro.af] = competicion_historica(d, registro)
+            liga = ligas_registro[registro.af]
+            f["liga_registro"] = liga
+            if not f.get("temporada_vivo") and f.get("season"):
+                s = _json(f["season"])
+                f["temporada_vivo"] = temporadas_confirmadas.get(
+                    (comp.get("provider"), comp.get("provider_id"), s.get("provider_id")))
+                if not f["temporada_vivo"] and comp.get("provider") == "api-football" and re.fullmatch(r"(19|20)\d{2}", str(s.get("provider_id"))):
+                    f["temporada_vivo"] = temporada_vivo(d, registro, s["provider_id"])
+        h, a = elegir(resolver(local), fecha, copa, liga), elegir(resolver(visita), fecha, copa, liga)
         if not h:
-            h = aproximado(local.get("original_name"), a, fecha)
+            h = aproximado(local, a, fecha, copa)
         if not a:
-            a = aproximado(visita.get("original_name"), h, fecha)
+            a = aproximado(visita, h, fecha, copa)
         if not h:
-            h = aproximado(local.get("original_name"), a, fecha)
-        filas.append((f, inicio, fecha, local, visita, comp, h, a))
+            h = aproximado(local, a, fecha, copa)
+        filas.append((f, inicio, fecha, local, visita, comp, h, a, copa))
     # Segunda pasada: el mismo nombre ya resuelto en otro partido, o un equipo del país de la liga.
-    conocidos, paises = {}, defaultdict(Counter)
-    for f, _, _, local, visita, comp, h, a in filas:
+    conocidos, paises = defaultdict(set), defaultdict(Counter)
+    identidades = defaultdict(set)
+    for f, _, _, local, visita, comp, h, a, copa in filas:
         for eq, t in ((local, h), (visita, a)):
             if t:
-                conocidos.setdefault(eq.get("original_name"), t)
+                conocidos[eq.get("original_name")].add(t)
+                identidades[eq.get("provider"), str(eq.get("provider_id"))].add(t)
                 pais = d["equipos"].get(t, {}).get("pais")
                 if pais:
                     paises[comp.get("original_name")][pais] += 1
@@ -556,13 +743,34 @@ def resolver_agenda(d, fecha_corte):
     activos = {t for m in d["partidos"] if m["fecha"] >= limite for t in (m["local"], m["visita"])}
     agenda = []
     enlazados = 0
-    for f, inicio, fecha, local, visita, comp, h, a in filas:
+    def completar(t, eq, pais, copa, f):
+        if t:
+            return t
+        candidatos = identidades[eq.get("provider"), str(eq.get("provider_id"))]
+        if not candidatos and not copa:
+            candidatos = conocidos[eq.get("original_name")]
+        candidatos = {t for t in candidatos if compatible(t, eq.get("country"))}
+        if len(candidatos) == 1:
+            return next(iter(candidatos))
+        buscar = eq.get("country") or (not copa and pais)
+        if buscar:
+            t = por_pais(eq.get("original_name"), buscar, fecha)
+            if t:
+                return t
+        if f["match_id"] in d["vivo_equipos"]:
+            # IDs positivos para las rutas Flask, con espacios separados por proveedor.
+            t = 10_000_000_000 + 2 * int(eq["provider_id"]) + (eq["provider"] == "football-data.org")
+            nombre = eq["original_name"]
+            d["equipos"].setdefault(t, dict(nombre=nombre, names=[nombre], pais=eq.get("country"), sintetico=True))
+            if eq.get("logo"):
+                d["logos"][t] = eq["logo"]
+            return t
+
+    for f, inicio, fecha, local, visita, comp, h, a, copa in filas:
         conteo = paises.get(comp.get("original_name"))
         pais = conteo.most_common(1)[0][0] if conteo and conteo.most_common(1)[0][1] >= 0.7 * sum(conteo.values()) else None
-        if not h:
-            h = conocidos.get(local.get("original_name")) or (pais and por_pais(local.get("original_name"), pais, fecha))
-        if not a:
-            a = conocidos.get(visita.get("original_name")) or (pais and por_pais(visita.get("original_name"), pais, fecha))
+        h = completar(h, local, pais, copa, f)
+        a = completar(a, visita, pais, copa, f)
         h, a = h or None, a or None
         e = {"id": f["match_id"], "fecha": fecha, "kickoff": inicio.isoformat() if inicio else None,
              "liga_op": comp.get("original_name") or "Competición", "local_op": local.get("original_name"),
@@ -572,14 +780,17 @@ def resolver_agenda(d, fecha_corte):
         # Enlace con el histórico: mismo par de equipos con una diferencia máxima de dos días.
         if h and a:
             opciones = [m for m in indice_pares.get(frozenset((h, a)), []) if abs(_dias(m["fecha"], fecha)) <= 2]
+            if f.get("liga_registro"):
+                esperada = f["liga_registro"]
+                opciones = [m for m in opciones if m["comp"] == esperada and m["local"] == h]
             if opciones:
                 m = min(opciones, key=lambda m: (m["local"] != h, abs(_dias(m["fecha"], fecha))))
                 e["hist"] = m["id"]
                 enlazados += 1
-        elif h or a:
+        elif (h or a) and not copa:
             conocido = h or a
             for m in por_equipo.get(conocido, []):
-                if abs(_dias(m["fecha"], fecha)) <= 1:
+                if abs(_dias(m["fecha"], fecha)) <= 1 and (not f.get("liga_registro") or m["comp"] == f["liga_registro"]):
                     e["local"], e["visita"] = m["local"], m["visita"]
                     e["hist"] = m["id"]
                     enlazados += 1
@@ -591,11 +802,28 @@ def resolver_agenda(d, fecha_corte):
                 e.update(estado="finished", gl=m["gl"], gv=m["gv"],
                          htl=m["htl"] if m["htl"] is not None else e["htl"],
                          htv=m["htv"] if m["htv"] is not None else e["htv"])
-        elif e["local"] and e["visita"]:
-            e["temporada"] = temporada_probable(d, por_equipo, e)
+        else:
+            e["temporada"] = f.get("temporada_vivo") or temporada_probable(d, por_equipo, e, f.get("liga_registro"))
+        e["liga_registro"] = f.get("liga_registro")
         if e["estado"] == "scheduled" and fecha < fecha_corte.isoformat():
             e["estado"] = "pending"
         agenda.append(e)
+    # Un ID de edición opaco del proveedor puede venir sin año. Reutilizar solo
+    # una edición respaldada por un enlace histórico o la temporada de la API.
+    ediciones = defaultdict(set)
+    por_partido = {}
+    for f in d["agenda"]:
+        c, s = _json(f["competition"]), _json(f.get("season")) or {}
+        if s.get("provider_id") and c.get("provider_id"):
+            por_partido[f["match_id"]] = (c.get("provider"), str(c["provider_id"]), str(s["provider_id"]))
+    for e in agenda:
+        clave = por_partido.get(e["id"])
+        if clave and e["temporada"]:
+            ediciones[clave].add(e["temporada"])
+    for e in agenda:
+        posibles = ediciones.get(por_partido.get(e["id"]), ())
+        if not e["temporada"] and len(posibles) == 1:
+            e["temporada"] = next(iter(posibles))
     agenda = fusionar_duplicados(d, agenda)
     log(f"Agenda: {len(agenda)} partidos, {enlazados} enlaces con el histórico, "
         f"{sum(1 for e in agenda if e['local'] and e['visita'])} con ambos equipos identificados")
@@ -629,9 +857,9 @@ def fusionar_duplicados(d, agenda):
     return unicos
 
 
-def temporada_probable(d, por_equipo, e):
+def temporada_probable(d, por_equipo, e, liga=None):
     def temporadas(t):
-        return Counter(m["temporada"] for m in por_equipo.get(t, []) if m["temporada"]
+        return Counter(m["temporada"] for m in por_equipo.get(t, []) if m["temporada"] and (liga is None or m["comp"] == liga)
                        and -240 <= _dias(e["fecha"], m["fecha"]) <= 90)
     comunes = temporadas(e["local"]) & temporadas(e["visita"])
     if not comunes:
@@ -716,7 +944,7 @@ class Contexto:
             return self.tablas[clave]
         comp = self.d["comps"].get(self.d["temporadas"].get(temporada, {}).get("comp"), {})
         filas = None
-        if comp.get("tipo") == "league":
+        if comp.get("tipo") == "league" or comp.get("sintetica"):
             grupos = defaultdict(lambda: defaultdict(lambda: dict(pj=0, g=0, e=0, p=0, gf=0, gc=0, pts=0)))
             forma = defaultdict(list)
             for m in self.por_temporada.get(temporada, []):
@@ -997,11 +1225,26 @@ def explicar(e, f, final, modelos_p, goles, extra, h2h, forma, tabla_pos, local,
 
 # ---------------------------------------------------------------- proceso principal
 
+def tiene_muestra(e, equipos):
+    f = e.get("feat")
+    if not f:
+        return False
+    return all(not equipos[e[lado]].get("sintetico") or f[n] >= MIN_PARTIDOS
+               for lado, n in (("local", "n_h"), ("visita", "n_a")))
+
+
 def generar(fuente, salida, fecha_corte, etiqueta_fuente):
     t0 = time.time()
     d = cargar(fuente)
     agenda = resolver_agenda(d, fecha_corte)
+    recuperados = recuperar_finales(fuente.archivo, d, agenda, fecha_corte) if isinstance(fuente, HistoricoComplementado) else []
     vivo_al_historico(d, agenda)
+    if recuperados:
+        claves = {(int(r["id"]), int(r[lado_archivo])): (e["hist"], e[lado])
+                  for e, r in recuperados for lado, lado_archivo in (("local", "home_team_id"), ("visita", "away_team_id"))}
+        for clave, estadisticas in estadisticas_partidos(fuente.archivo, claves).items():
+            actual = d["stats"].setdefault(clave, {})
+            actual.update({k: v for k, v in estadisticas.items() if actual.get(k) is None})
     corte_modelos = min(e["fecha"] for e in agenda)
     ctx = Contexto(d)
 
@@ -1010,25 +1253,22 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
     eventos = defaultdict(list)
     for m in d["partidos"]:
         eventos[m["fecha"]].append(("h", m))
-    enlazados = defaultdict(list)
     for e in agenda:
-        if e["hist"]:
-            enlazados[e["hist"]].append(e)
-    for e in agenda:
-        if not e["hist"] and e["local"] and e["visita"]:
-            eventos[e["fecha"]].append(("v", e))
+        historico = d["por_id"].get(e["hist"], {})
+        e["corte_previo"] = min(e["fecha"], historico.get("fecha", e["fecha"]))
+        if e["local"] and e["visita"]:
+            eventos[e["corte_previo"]].append(("v", e))
     entreno = []
     for dia in sorted(eventos):
         for tipo, x in eventos[dia]:
             if tipo == "v":
                 comp = d["temporadas"].get(x["temporada"], {}).get("comp") if x["temporada"] else None
-                x["feat"] = motor.caracteristicas(x["local"], x["visita"], comp, dia)
+                neutral = d["por_id"].get(x["hist"], {}).get("neutral", False)
+                x["feat"] = motor.caracteristicas(x["local"], x["visita"], comp, dia, neutral)
                 continue
-            if x["id"] in enlazados or (x["terminado"] and INICIO_ENTRENO <= dia < corte_modelos):
+            if x["terminado"] and INICIO_ENTRENO <= dia < corte_modelos:
                 f = motor.caracteristicas(x["local"], x["visita"], x["comp"], dia, x["neutral"])
-                for e in enlazados.get(x["id"], []):
-                    e["feat"] = f
-                if x["terminado"] and dia < corte_modelos and min(f["n_h"], f["n_a"]) >= MIN_PARTIDOS:
+                if min(f["n_h"], f["n_a"]) >= MIN_PARTIDOS:
                     entreno.append((dia, f, 0 if x["gl"] > x["gv"] else 1 if x["gl"] == x["gv"] else 2,
                                     x["gl"], x["gv"]))
         for tipo, x in eventos[dia]:
@@ -1036,9 +1276,9 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
                 motor.actualizar(x, d["stats"])
     log(f"Ejemplos de entrenamiento: {len(entreno)} (desde {INICIO_ENTRENO} hasta {corte_modelos})")
 
-    medias = {k: float(np.mean([f[k] for _, f, *_ in entreno if f.get(k) is not None] or [0])) for k in VECTOR}
     A = [r for r in entreno if r[0] < INICIO_APILADO]
     B = [r for r in entreno if r[0] >= INICIO_APILADO]
+    medias = {k: float(np.mean([f[k] for _, f, *_ in A if f.get(k) is not None] or [0])) for k in VECTOR}
     XA = np.array([vector(f, medias) for _, f, *_ in A])
     yA = np.array([r[2] for r in A])
     log(f"Entrenando modelos base con {len(A)} partidos (hasta {INICIO_APILADO})")
@@ -1061,7 +1301,8 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
     log(f"Entrenando la red neuronal de apilamiento con {len(B)} partidos ({INICIO_APILADO} a {corte_modelos})")
     yB = np.array([r[2] for r in B])
     baseB, ZB = base([f for _, f, *_ in B])
-    corte = int(len(B) * 0.8)
+    fechas_b = [r[0] for r in B]
+    corte = bisect_left(fechas_b, fechas_b[int(len(B) * 0.8)])
     red_eval = M.RedNeuronal().fit(ZB[:corte], yB[:corte])
     evaluacion = {k: M.metricas(v[corte:], yB[corte:]) for k, v in baseB.items()}
     evaluacion["neural"] = M.metricas(red_eval.predict_proba(ZB[corte:]), yB[corte:])
@@ -1074,7 +1315,7 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
     mercado, operativo = mercado_y_operativo(d, agenda)
     secundarias = cuotas_secundarias(d, agenda)
     apuestas = defaultdict(lambda: {"n": 0, "won": 0, "profit": 0.0})
-    con_feat = [e for e in agenda if e.get("feat")]
+    con_feat = [e for e in agenda if tiene_muestra(e, d["equipos"])]
     base_cat, Zcat = base([e["feat"] for e in con_feat]) if con_feat else ({}, None)
     nn_cat = red.predict_proba(Zcat) if con_feat else None
     vivo = defaultdict(lambda: ([], []))
@@ -1127,17 +1368,18 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
         local = ctx.nombre(h) if h else e["local_op"]
         visita = ctx.nombre(a) if a else e["visita_op"]
         f = e.get("feat")
-        forma = {"home": [ctx.fila_forma(m, h) for m in ctx.previos(h, e["fecha"])] if h else [],
-                 "away": [ctx.fila_forma(m, a) for m in ctx.previos(a, e["fecha"])] if a else []}
-        comparativa = {"home": ctx.resumen_stats(h, ctx.previos(h, e["fecha"])) if h else None,
-                       "away": ctx.resumen_stats(a, ctx.previos(a, e["fecha"])) if a else None}
-        h2h = ctx.h2h(h, a, e["fecha"]) if h and a else {"matches": [], "homeWins": 0, "draws": 0, "awayWins": 0,
+        previo = e["corte_previo"]
+        forma = {"home": [ctx.fila_forma(m, h) for m in ctx.previos(h, previo)] if h else [],
+                 "away": [ctx.fila_forma(m, a) for m in ctx.previos(a, previo)] if a else []}
+        comparativa = {"home": ctx.resumen_stats(h, ctx.previos(h, previo)) if h else None,
+                       "away": ctx.resumen_stats(a, ctx.previos(a, previo)) if a else None}
+        h2h = ctx.h2h(h, a, previo) if h and a else {"matches": [], "homeWins": 0, "draws": 0, "awayWins": 0,
                                                           "avgGoals": None, "btts": 0, "over25": 0}
-        filas_tabla = ctx.tabla(temporada, e["fecha"])
-        if filas_tabla and (temporada, e["fecha"]) not in escritas:
+        filas_tabla = ctx.tabla(temporada, previo)
+        if filas_tabla and (temporada, previo) not in escritas:
             db.execute("INSERT INTO clasificacion VALUES(?,?,?)",
-                       (temporada, e["fecha"], json.dumps(filas_tabla, ensure_ascii=False)))
-            escritas.add((temporada, e["fecha"]))
+                       (temporada, previo, json.dumps(filas_tabla, ensure_ascii=False)))
+            escritas.add((temporada, previo))
         posiciones = None
         if filas_tabla:
             por_equipo = {r["teamId"]: r for r in filas_tabla}
@@ -1197,13 +1439,13 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
                 "goals": goles, "stats": extra, "expectedGoals": {"home": f["lam_h"], "away": f["lam_a"]},
                 "elo": {"home": round(f["elo_h"]), "away": round(f["elo_a"])},
                 "market": mercado_e, "stake": stake, "explanation": explicacion, "value": valor_json,
-                "dataUntil": e["fecha"], "agreement": float(np.std([p[int(np.argmax(final))]
+                "dataUntil": previo, "agreement": float(np.std([p[int(np.argmax(final))]
                                                                     for p in modelos_txt.values()]))}
             resumen.update(final=analisis["final"], pick=stake["market"], stake=stake["stake"],
                            pickProbability=stake["probability"])
         detalle = {"round": e["ronda"], "venue": e["estadio_op"], "season": d["temporadas"].get(temporada, {}).get("etiqueta"),
                    "seasonId": temporada, "form": forma, "comparison": comparativa, "h2h": h2h,
-                   "standings": {"seasonId": temporada, "date": e["fecha"],
+                   "standings": {"seasonId": temporada, "date": previo,
                                  "positions": [posiciones[0], posiciones[1]] if posiciones else None}
                    if filas_tabla else None,
                    "news": noticias, "postMatchStats": post, "events": eventos_reales, "lineups": alineaciones,
@@ -1267,6 +1509,7 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
     dias = sorted({e["fecha"] for e in agenda})
     defecto = next((x for x in dias if x >= fecha_corte.isoformat()), dias[-1])
     meta = {
+        "providerLeagues": ligas_efectivas(ligas_agenda(d["agenda"])),
         "updatedAt": fecha_corte.isoformat(), "defaultDate": defecto,
         "refreshedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "liveData": RUTA_VIVO.exists(), "days": dias, "source": etiqueta_fuente,
@@ -1299,17 +1542,23 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--respaldo", type=Path, help="Copia pg_dump; sin ella se usa PostgreSQL del .env")
+    origen = parser.add_mutually_exclusive_group()
+    origen.add_argument("--respaldo", type=Path, help="Copia pg_dump; sin ella se usa PostgreSQL del .env")
+    origen.add_argument("--completar-con", type=Path, help="Usa PostgreSQL y recupera encuentros y lecturas operativas del respaldo verificado")
     parser.add_argument("--fecha", type=date.fromisoformat, help="Fecha de corte de los datos, AAAA-MM-DD")
     parser.add_argument("--salida", type=Path, default=ROOT / "catalogo.sqlite")
     args = parser.parse_args()
-    if args.respaldo:
-        firma = Path(str(args.respaldo) + ".sha256")
+    archivo = args.respaldo or args.completar_con
+    if archivo:
+        firma = Path(str(archivo) + ".sha256")
+        if args.completar_con and not firma.exists():
+            parser.error("--completar-con requiere el .sha256 del respaldo")
         if firma.exists():
             log("Verificando SHA-256 del respaldo")
-            with args.respaldo.open("rb") as archivo:
-                if hashlib.file_digest(archivo, "sha256").hexdigest() != firma.read_text().split()[0].lower():
+            with archivo.open("rb") as entrada:
+                if hashlib.file_digest(entrada, "sha256").hexdigest() != firma.read_text().split()[0].lower():
                     raise SystemExit("SHA-256 incorrecto: el respaldo está dañado o fue modificado.")
+    if args.respaldo:
         fuente, etiqueta = Archivo(args.respaldo), f"Respaldo {args.respaldo.name}"
         marca = re.search(r"\.(\d{8})[-.]", args.respaldo.name)
         fecha = args.fecha or (datetime.now(LIMA).date() if RUTA_VIVO.exists() else
@@ -1322,5 +1571,8 @@ if __name__ == "__main__":
         fuente, etiqueta = Postgres(), "PostgreSQL" + (" + datos en vivo" if RUTA_VIVO.exists() else "")
         if not fuente.disponible():
             raise SystemExit("No se pudo conectar a PostgreSQL con el .env. Usa --respaldo RUTA.")
+        if args.completar_con:
+            fuente = HistoricoComplementado(fuente, Archivo(archivo))
+            etiqueta += f" + archivo operativo {archivo.name}"
         fecha = args.fecha or datetime.now(LIMA).date()
     generar(fuente, args.salida, fecha, etiqueta)
