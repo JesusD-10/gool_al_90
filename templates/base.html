@@ -2,11 +2,18 @@
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#000000">
 <title>{% block title %}Partidos{% endblock %} · Gool al 90</title>
+{% set descripcion %}{% block descripcion %}{{ self.title() }}. Jornada, resultados y estadísticas de fútbol de Gool al 90 para Perú.{% endblock %}{% endset %}
+<meta name="description" content="{{ descripcion|striptags|trim }}">
+<meta property="og:description" content="{{ descripcion|striptags|trim }}"><meta property="og:title" content="{{ self.title() }} · Gool al 90">
+<meta property="og:type" content="website"><meta property="og:url" content="{{ canonical }}"><meta property="og:image" content="https://gool-al-90.online/static/icono.png">
+<link rel="canonical" href="{{ canonical }}"><link rel="icon" href="/static/favicon.svg"><link rel="apple-touch-icon" href="/static/icono.png">
+{% block esquema %}{% endblock %}
 <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
+<script src="/static/consentimiento.js"></script>
 {% if adsense %}<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense }}" crossorigin="anonymous"></script>{% endif %}</head><body>
 <header class="top"><div class="top-in">
   <a class="brand" href="/"><b>90′</b> GOOL AL 90</a>
-  <nav>
+  <nav aria-label="Principal">
     <a href="/" {% if request.endpoint in ['home','detail'] %}aria-current="page"{% endif %}>Partidos</a>
     <a href="/ligas" {% if request.endpoint in ['leagues','league','team'] %}aria-current="page"{% endif %}>Ligas</a>
     <a href="/modelos" {% if request.endpoint=='models' %}aria-current="page"{% endif %}>Modelos IA</a>
@@ -19,5 +26,7 @@
 <div class="con-lateral{{ ' sin-lateral' if not anuncios.get('lateral') }}"><div class="contenido">{% for message in get_flashed_messages() %}<p role="status" class="notice">{{ message }}</p>{% endfor %}{% block main %}{% endblock %}
 {{ anuncio('inferior') }}</div>{{ anuncio('lateral') }}</div></main>
 <footer>Gool al 90 · Estadísticas y probabilidades de fútbol · Hora de Lima<br>
-Las probabilidades son estimaciones de modelos estadísticos, no garantías. Solo para mayores de 18 años. Apuesta con responsabilidad.</footer>
+Las probabilidades son estimaciones de modelos estadísticos, no garantías. Solo para mayores de 18 años. Apuesta con responsabilidad.<nav aria-label="Información legal">{% for slug, nombre in legales.items() %}<a href="/{{ slug }}">{{ nombre }}</a> {% endfor %}</nav><button type="button" id="preferencias">Preferencias de anuncios</button></footer>
+<aside id="consentimiento" class="panel pad" hidden aria-label="Preferencias de cookies">¿Permites cookies para personalizar anuncios? <a href="/privacidad">Privacidad</a>
+<button type="button" data-eleccion="si">Aceptar</button> <button type="button" data-eleccion="no">Rechazar</button></aside>
 </body></html>

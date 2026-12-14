@@ -1,6 +1,6 @@
 {% macro anuncio(nombre) %}{% set e = anuncios.get(nombre) %}{% if e %}
 <aside class="ad ad-{{ nombre }}" aria-label="Publicidad"><small>Publicidad</small>
-{% if e.tipo == 'adsense' %}<ins class="adsbygoogle" style="display:block" data-ad-client="{{ e.cliente }}" data-ad-slot="{{ e.bloque }}" data-ad-format="{{ 'vertical' if nombre == 'lateral' else 'horizontal' }}" data-full-width-responsive="true"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+{% if e.tipo == 'adsense' %}<ins class="adsbygoogle" style="display:block" data-ad-client="{{ e.cliente }}" data-ad-slot="{{ e.bloque }}" data-ad-format="{{ 'vertical' if nombre == 'lateral' else 'horizontal' }}" data-full-width-responsive="true"></ins>
 {% elif e.tipo == 'propio' %}{% if e.enlace %}<a href="{{ e.enlace }}" rel="sponsored noopener" target="_blank">{% endif %}<img src="{{ e.imagen }}" alt="Patrocinador" loading="lazy">{% if e.enlace %}</a>{% endif %}
 {% else %}<div class="ad-vacio"><b>Tu marca aquí</b><span>Espacio publicitario {{ e.medida }}</span>{% if e.contacto %}<a href="{{ e.contacto }}" rel="noopener">Anuncia en Gool al 90</a>{% endif %}</div>{% endif %}
 </aside>{% endif %}{% endmacro %}

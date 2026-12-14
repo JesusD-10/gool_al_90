@@ -1,0 +1,35 @@
+x-app: &app
+  build: .
+  env_file: .env.produccion
+  environment:
+    GOOL_PRODUCCION: "1"
+    GOOL_ARCHIVOS: /datos
+    GOOL_DATA: /datos/privado
+  volumes:
+    - ./persistencia:/datos
+  restart: unless-stopped
+services:
+  web:
+    <<: *app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/salud', timeout=4).close()"]
+      interval: 1m
+      timeout: 5s
+      start_period: 5m
+      retries: 2
+  actualizador:
+    <<: *app
+    command: ["sh", "-c", "while true; do python actualizar_todo.py; sleep 10800; done"]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:

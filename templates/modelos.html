@@ -11,17 +11,27 @@
   <div><span>Partidos analizados</span><strong>{{ md.catalog.analysed }} de {{ md.catalog.matches }}</strong></div>
   <div><span>Rho de Dixon-Coles</span><strong>{{ md.dixonColesRho|num(3) }}</strong></div>
 </div>
-<p class="muted small" style="margin-top:12px">Modelos base entrenados con partidos del {{ md.trainingFrom|fecha }} al {{ md.stackingFrom|fecha }}. La red neuronal aprende de las salidas de esos modelos entre el {{ md.stackingFrom|fecha }} y el {{ md.cutoff|fecha }}. Ningún parámetro usa partidos del catálogo. Fuente: {{ meta.source }}, corte del {{ meta.updatedAt|dia }}.</p></section>
+<p class="muted small" style="margin-top:12px">Modelos base entrenados con partidos del {{ md.trainingFrom|fecha }} al {{ md.stackingFrom|fecha }}. La red neuronal aprende de las salidas de esos modelos entre el {{ md.stackingFrom|fecha }} y el {{ md.cutoff|fecha }}. El corte se renueva cada mes. Fuente: {{ meta.source }}, corte del {{ meta.updatedAt|dia }}.</p></section>
 
 <section class="panel"><div class="lg">Rendimiento</div>
 <table><thead><tr><th>Modelo</th><th class="n">Acierto en validación</th><th class="n">Log loss en validación</th><th class="n">Acierto en el catálogo</th><th class="n">Log loss en el catálogo</th><th class="n">Partidos del catálogo evaluados</th></tr></thead><tbody>
-{% for k, d in md.descriptions.items() %}{% set v, l = md.evaluation.get(k), md.live.get(k) %}
+{% for k, d in md.descriptions.items() %}{% set v, l = md.evaluation.get(k), md.reconstruction.get(k) if md.reconstruction is defined else md.live.get(k) %}
 <tr class="{{ 'hl' if k == 'neural' }}"><td><b>{{ d.name }}</b><br><span class="muted small">{{ d.description }}</span></td>
 <td class="n">{{ v.accuracy|pct(1) if v else '–' }}</td><td class="n">{{ v.logLoss|num(3) if v else '–' }}</td>
 <td class="n">{{ l.accuracy|pct(1) if l else '–' }}</td><td class="n">{{ l.logLoss|num(3) if l else '–' }}</td><td class="n">{{ l.n if l else '–' }}</td></tr>{% endfor %}
 </tbody></table>
-<p class="muted small pad">La validación mide el acierto en {{ md.evaluation.neural.n }} partidos reservados del {{ md.evaluationPeriod[0]|fecha }} al {{ md.evaluationPeriod[1]|fecha }}. Después de la prueba se volvió a entrenar la red con todo el historial anterior al catálogo. Las columnas del catálogo comparan sus pronósticos reconstruidos con los marcadores finales. Cada modelo se evalúa en los encuentros para los que tiene datos. Un log loss menor indica mejores probabilidades. Asignar un tercio a cada resultado da 1,099.</p></section>
+<p class="muted small pad">La validación mide el acierto en {{ md.evaluation.neural.n }} partidos reservados del {{ md.evaluationPeriod[0]|fecha }} al {{ md.evaluationPeriod[1]|fecha }}. Después de la prueba se volvió a entrenar la red con todo el historial anterior al corte mensual. Las columnas del catálogo comparan sus pronósticos reconstruidos con los marcadores finales. Cada modelo se evalúa en los encuentros para los que tiene datos. Un log loss menor indica mejores probabilidades. Asignar un tercio a cada resultado da 1,099.</p></section>
 
+{% if md.calibration is defined %}
+<section class="panel pad"><h2>Pronósticos publicados antes del inicio</h2>
+{% set vivo = md.get('published', md.live).get('neural') %}
+{% if vivo %}<p>{{ vivo.n }} partidos · Brier {{ vivo.brier|num(3) }} · Acierto {{ vivo.accuracy|pct(1) }}</p>{% else %}<p>Aún no hay pronósticos publicados con resultado final.</p>{% endif %}
+<table><caption>Calibración 1X2 por deciles</caption><tr><th>Intervalo</th><th>Estimaciones</th><th>Probabilidad media</th><th>Frecuencia real</th></tr>
+{% for c in md.calibration %}<tr><td>{{ (c.decil-1)*10 }}–{{ c.decil*10 }} %</td><td>{{ c.n }}</td><td>{{ c.mean|pct(1) }}</td><td>{{ c.frequency|pct(1) }}</td></tr>{% endfor %}</table>
+<h3>Registro de selecciones liquidadas</h3><form><label>Competición <select name="liga"><option value="">Todas</option>{% for l in md.selections|map(attribute='league')|unique %}<option {{ 'selected' if request.args.liga == l }}>{{ l }}</option>{% endfor %}</select></label>
+<label>Mes <input type="month" name="mes" value="{{ request.args.get('mes','') }}"></label><button>Filtrar</button></form>
+<table><tr><th>Fecha</th><th>Partido</th><th>Selección</th><th>Resultado</th><th>Ganancia por unidad</th></tr>{% for r in md.selections if (not request.args.liga or request.args.liga==r.league) and (not request.args.mes or request.args.mes==r.date[:7]) %}<tr><td>{{ r.date }}</td><td>{{ r.match }}</td><td>{{ r.pick }}</td><td>{{ 'Pendiente' if r.won is none else 'Acierto' if r.won else 'Fallo' }}</td><td>{{ r.profit|num(2) }}</td></tr>{% endfor %}</table></section>
+{% endif %}
 {% if md.valueBets %}
 <section class="panel"><div class="lg">Selecciones con ventaja frente a la cuota</div>
 <table><thead><tr><th>Mercado</th><th class="n">Selecciones</th><th class="n">Acierto</th><th class="n">Rendimiento por unidad</th></tr></thead><tbody>

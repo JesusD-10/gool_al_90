@@ -11,6 +11,7 @@
   <h3>Datos</h3><p class="muted small" style="padding:0 14px 14px">{% if meta.refreshedAt and meta.liveData %}Actualizado {{ meta.refreshedAt|relativa }}{% else %}Corte del {{ meta.updatedAt|dia }}{% endif %}. Las probabilidades usan solo información previa a cada partido.</p>
 </aside>
 <section>
+  {% if solicitado != day %}<p>Sin partidos el {{ solicitado }}. Siguiente jornada: <a href="{{ url_for('home',fecha=day) }}">{{ day|fecha }}</a>.</p>{% endif %}
   <nav class="dates" aria-label="Fechas">
     {% if anterior %}<a class="arrow" href="{{ url_for('home', fecha=anterior, liga=liga or none, estado=estado or none) }}" aria-label="Día anterior">‹</a>{% endif %}
     {% for d in tira %}<a href="{{ url_for('home', fecha=d, liga=liga or none, estado=estado or none) }}" class="{{ 'today' if d == hoy }}" {% if d == day %}aria-current="page"{% endif %}>{{ 'Hoy · ' if d == hoy }}{{ d|dia }}</a>{% endfor %}

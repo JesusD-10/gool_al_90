@@ -1,5 +1,5 @@
 {% macro logo(url, big=false, nombre="") -%}
-{% if url %}<img class="logo{{ ' big' if big }}" src="{{ url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<i class="ph{{ ' big' if big }}">{{ (nombre.split()|first|first) ~ (nombre.split()|last|first if nombre.split()|length > 1 else '') }}</i>{% endif %}
+{% if url %}<img class="logo{{ ' big' if big }}" width="{{ 52 if big else 20 }}" height="{{ 52 if big else 20 }}" src="{{ url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<i class="ph{{ ' big' if big }}">{{ (nombre.split()|first|first) ~ (nombre.split()|last|first if nombre.split()|length > 1 else '') }}</i>{% endif %}
 {%- endmacro %}
 
 {% macro equipo(nombre, id, url=none) -%}

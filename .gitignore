@@ -10,3 +10,13 @@ movil/
 noticias.sqlite*
 .env
 vivo.sqlite
+
+modelos_entrenados/
+
+historico.sqlite*
+.env.produccion
+.qa-nube/
+persistencia/
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal

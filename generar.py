@@ -11,6 +11,9 @@ partidos anteriores a la fecha del primer partido del catálogo.
 import argparse
 import hashlib
 import json
+import inspect
+import pickle
+import os
 import math
 import re
 import sqlite3
@@ -22,12 +25,14 @@ from datetime import date, datetime, timedelta, timezone
 from difflib import get_close_matches
 from pathlib import Path
 
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import numpy as np
 
 import modelos as M
-from conexion import Archivo, HistoricoComplementado, Postgres
+from historico import HistoricoSQLite, firmado
+from conexion import ARCHIVOS, Archivo, HistoricoComplementado, Postgres
 from competiciones import POR_PROVEEDOR, ligas_efectivas
-from vivo import ligas_agenda
+from vivo import ligas_agenda, preparar
 
 ROOT = Path(__file__).resolve().parent
 LIMA = timezone(timedelta(hours=-5))
@@ -240,7 +245,7 @@ def cargar(fuente):
 
 # ---------------------------------------------------------------- datos en vivo (vivo.sqlite, base propia)
 
-RUTA_VIVO = ROOT / "vivo.sqlite"
+RUTA_VIVO = ARCHIVOS / "vivo.sqlite"
 CAMPOS_VIVO = {"posesion": "poss", "remates": "shots", "remates_arco": "sot", "remates_fuera": "shotsOff",
                "bloqueados": "blocked", "corners": "corners", "faltas": "fouls", "amarillas": "yellow",
                "rojas": "red", "fueras_juego": "offsides", "atajadas": "saves", "pases": "passes",
@@ -287,10 +292,11 @@ def temporada_vivo(d, c, temporada):
     return sid
 
 
-def cargar_vivo(d, ruta=RUTA_VIVO):
+def cargar_vivo(d, ruta=None):
     """Añade a la agenda los partidos de vivo.sqlite y actualiza estado y marcador de los que ya estaban.
     Guarda estadísticas, eventos, alineaciones y cuotas prepartido por ID de partido de la agenda."""
-    d.update(vivo_stats={}, vivo_eventos={}, vivo_alineaciones={}, vivo_equipos={})
+    ruta = RUTA_VIVO if ruta is None else ruta
+    d.update(minutos={}, vivo_stats={}, vivo_eventos={}, vivo_alineaciones={}, vivo_equipos={})
     if not ruta.exists():
         return 0
     import sqlite3 as _sql
@@ -313,6 +319,8 @@ def cargar_vivo(d, ruta=RUTA_VIVO):
             comp = {"provider": prov, "provider_id": p["liga_proveedor"], "original_name": registro.nombre}
         if comp is None:
             continue
+        if "minuto" in p.keys() and p["minuto"] is not None:
+            d["minutos"][ident] = p["minuto"]
         estado = p["estado"]
         fila = por_id.get(ident)
         if fila is None:
@@ -498,7 +506,9 @@ def detalle_vivo(d, e):
 class Motor:
     """Recorre el histórico en orden y mantiene el estado de cada equipo antes de cada fecha."""
 
-    def __init__(self):
+    def __init__(self, europeas=()):
+        self.europeas = set(europeas)
+        self.elo_liga = defaultdict(lambda: 1500.)
         self.eq = {}
         self.lg = {}
 
@@ -509,7 +519,7 @@ class Motor:
         if t not in self.eq:
             media = (liga["h"] + liga["a"]) / 2
             self.eq[t] = {"elo": 1500.0, "n": 0, "gf": media, "ga": media, "ult": deque(maxlen=5),
-                          "fecha": None, "st": {}, "stn": 0}
+                          "calendario": deque(maxlen=32), "fecha": None, "st": {}, "stn": 0}
         return self.eq[t]
 
     def caracteristicas(self, h, a, comp, fecha, neutral=False):
@@ -534,6 +544,11 @@ class Motor:
              "rest_h": min(_dias(eh["fecha"], fecha), 21) if eh["fecha"] else 21,
              "rest_a": min(_dias(ea["fecha"], fecha), 21) if ea["fecha"] else 21,
              "n_h": eh["n"], "n_a": ea["n"], "stn_h": eh["stn"], "stn_a": ea["stn"]}
+        dia = date.fromisoformat(fecha).toordinal()
+        for lado, equipo in (("h", eh), ("a", ea)):
+            f["carga_" + lado] = sum(dia - d <= 14 for d, _ in equipo["calendario"])
+            f["europa_" + lado] = int(any(dia - d <= 7 and europea for d, europea in equipo["calendario"]))
+        f["elo_liga"] = self.elo_liga[comp, h] - self.elo_liga[comp, a]
         for k in STATS:
             for lado, e in (("h", eh), ("a", ea)):
                 par = e["st"].get(k)
@@ -548,6 +563,14 @@ class Motor:
         esperado = 1 / (1 + 10 ** (-(h["elo"] - a["elo"] + (0 if m["neutral"] else LOCALIA_ELO)) / 400))
         real = 1.0 if gl > gv else 0.5 if gl == gv else 0.0
         delta = 20 * (math.log(abs(gl - gv) + 1) + 1) * (real - esperado)
+        c = m["comp"]
+        dl = self.elo_liga[c, m["local"]] - self.elo_liga[c, m["visita"]]
+        cambio = 20 * (real - 1 / (1 + 10 ** (-(dl + (0 if m["neutral"] else LOCALIA_ELO)) / 400)))
+        self.elo_liga[c, m["local"]] += cambio
+        self.elo_liga[c, m["visita"]] -= cambio
+        dia = date.fromisoformat(m["fecha"])
+        for equipo in (h, a):
+            equipo["calendario"].append((dia.toordinal(), c in self.europeas and dia.weekday() in (1, 2, 3)))
         h["elo"] += delta
         a["elo"] -= delta
         lg["h"] += BETA_LIGA * (gl - lg["h"])
@@ -1106,6 +1129,8 @@ def opciones_con_cuota(final, goles, extra, mercado, cuotas, local, visita):
 def acierto_opcion(clave, gl, gv, stats):
     """True/False si la selección se cumplió; None si falta el dato para saberlo."""
     familia, lado, linea = clave
+    if familia == "doble":
+        return gl >= gv if lado == "1X" else gl <= gv
     if familia == "1x2":
         return [gl > gv, gl == gv, gl < gv][lado]
     if familia == "btts":
@@ -1155,15 +1180,20 @@ def elegir_stake(final, goles, mercado, local, visita, valor=()):
         o = con_valor[0]
         kelly = o["edge"] / (o["odds"] - 1)
         stake = int(min(STAKE_MAX, max(1, round(kelly * 0.25 * 100))))
-        return {"market": o["market"], "family": o["family"], "probability": o["probability"],
+        return {"key": o["key"], "market": o["market"], "family": o["family"], "probability": o["probability"],
                 "fairOdds": o["fairOdds"], "odds": o["odds"], "edge": o["edge"], "stake": stake, "method": "kelly",
                 "note": f"Cuarto de Kelly sobre la mejor cuota prepartido, con tope de {STAKE_MAX} unidades "
                         "porque la ventaja aún no está demostrada; 1 unidad = 1 % del banco."}
     # Sin cuota con valor: la selección más probable que todavía paga al menos 1,25.
     candidatas = [o for o in opciones if o[1] <= 0.80] or opciones
-    mercado_txt, p, _ = max(candidatas, key=lambda o: o[1])
+    elegida = max(candidatas, key=lambda o: o[1])
+    indice = opciones.index(elegida)
+    claves = [("1x2", i, None) for i in range(3)] + [("doble", "1X", None), ("doble", "X2", None)]
+    claves += [("goals", lado, l) for l in (1.5, 2.5, 3.5) for lado in ("over", "under")]
+    claves += [("btts", lado, None) for lado in ("yes", "no")]
+    mercado_txt, p, _ = elegida
     stake = 3 if p >= 0.74 else 2 if p >= 0.64 else 1
-    return {"market": mercado_txt, "probability": p, "fairOdds": 1 / p, "odds": None, "edge": None,
+    return {"key": claves[indice], "market": mercado_txt, "probability": p, "fairOdds": 1 / p, "odds": None, "edge": None,
             "stake": stake, "method": "confianza",
             "note": "Sin cuota de mercado con valor: stake conservador según la probabilidad del modelo."}
 
@@ -1233,8 +1263,95 @@ def tiene_muestra(e, equipos):
                for lado, n in (("local", "n_h"), ("visita", "n_a")))
 
 
-def generar(fuente, salida, fecha_corte, etiqueta_fuente):
+CONTEXTO = ("carga_h", "carga_a", "europa_h", "europa_a", "elo_liga")
+
+
+def corte_mensual(fecha, hoy):
+    return min(fecha[:7], hoy[:7]) + "-01"
+
+
+def predecir_base(feats, params):
+        medias, rho, elo, logistica, bayes = params
+        X = np.array([vector(f, medias) for f in feats])
+        poisson = np.array([M.resultado_desde_matriz(M.matriz_marcadores(f["lam_h"], f["lam_a"])) for f in feats])
+        dc = np.array([M.resultado_desde_matriz(M.matriz_marcadores(f["lam_h"], f["lam_a"], rho)) for f in feats])
+        salida_base = {"elo": elo.predict_proba(X[:, :1]), "poisson": poisson, "dixonColes": dc,
+                       "logistic": logistica.predict_proba(X), "bayes": bayes.predict_proba(X)}
+        apilado = np.hstack([salida_base[k] for k in ("elo", "poisson", "dixonColes", "logistic", "bayes")]
+                            + [X[:, [0, 3, 4, 5, 6]]])
+        return salida_base, apilado
+
+
+def entrenar(entreno, corte_modelos):
+    inicio_apilado = (date.fromisoformat(corte_modelos) - timedelta(days=457)).isoformat()
+    A = [r for r in entreno if r[0] < inicio_apilado]
+    B = [r for r in entreno if r[0] >= inicio_apilado]
+    medias = {k: float(np.mean([f[k] for _, f, *_ in A if f.get(k) is not None] or [0])) for k in VECTOR}
+    XA = np.array([vector(f, medias) for _, f, *_ in A])
+    yA = np.array([r[2] for r in A])
+    log(f"Entrenando modelos base con {len(A)} partidos (hasta {inicio_apilado})")
+    rho = M.ajustar_rho([f["lam_h"] for _, f, *_ in A], [f["lam_a"] for _, f, *_ in A],
+                        np.array([r[3] for r in A]), np.array([r[4] for r in A]))
+    elo = M.LogisticaMultinomial(epocas=300).fit(XA[:, :1], yA)
+    logistica = M.LogisticaMultinomial().fit(XA, yA)
+    bayes = M.BayesGaussiano().fit(XA, yA)
+
+    log(f"Entrenando la red neuronal de apilamiento con {len(B)} partidos ({inicio_apilado} a {corte_modelos})")
+    params = (medias, rho, elo, logistica, bayes)
+    yB = np.array([r[2] for r in B])
+    baseB, ZB = predecir_base([f for _, f, *_ in B], params)
+    fechas_b = [r[0] for r in B]
+    corte = bisect_left(fechas_b, fechas_b[int(len(B) * 0.8)])
+    red_eval = M.RedNeuronal().fit(ZB[:corte], yB[:corte])
+    evaluacion = {k: M.metricas(v[corte:], yB[corte:]) for k, v in baseB.items()}
+    evaluacion["neural"] = M.metricas(red_eval.predict_proba(ZB[corte:]), yB[corte:])
+    antes = evaluacion["neural"]
+    contexto = np.array([[r[1][k] for k in CONTEXTO] for r in B])
+    ampliado = np.column_stack((ZB, contexto))
+    candidata = M.RedNeuronal().fit(ampliado[:corte], yB[:corte])
+    despues = M.metricas(candidata.predict_proba(ampliado[corte:]), yB[corte:])
+    usar = despues["logLoss"] <= antes["logLoss"] and (despues["logLoss"] < antes["logLoss"] or despues["brier"] < antes["brier"])
+    if usar:
+        red_eval, ZB, evaluacion["neural"] = candidata, ampliado, despues
+    comparacion = {"contexto": {"antes": antes, "candidato": despues, "aceptado": usar}}
+    dispersion = {}
+    for k in ("corners", "cards"):
+        def pares(filas):
+            return [(r[1]["media_" + k], r[1]["real_" + k]) for r in filas
+                    if r[1]["media_" + k] is not None and r[1]["real_" + k] is not None]
+        dispersion[k], comparacion[k] = M.validar_conteo(pares(A), pares(B[corte:]))
+    # Modelo final con todo el tramo de apilamiento y el número de épocas elegido por la validación.
+    red = M.RedNeuronal(epocas=red_eval.mejor_epoca).fit(ZB, yB, validacion=0)
+    log(f"Red neuronal: {red_eval.mejor_epoca} épocas elegidas por parada temprana")
+    periodo_eval = (B[corte][0], B[-1][0])
+
+    return params, red, usar, dispersion, dict(trainingMatches=len(A), stackingMatches=len(B), stackingFrom=inicio_apilado, cutoff=corte_modelos, evaluationPeriod=periodo_eval, evaluation=evaluacion, comparacion=comparacion, dixonColesRho=rho)
+
+def congelar(db, e, analisis, ahora):
+    ids = list(dict.fromkeys([e["id"], *e.get("alias", [])]))
+    marcas = ",".join("?" for _ in ids)
+    fila = db.execute(f"SELECT datos FROM pronosticos WHERE partido IN ({marcas}) ORDER BY publicado LIMIT 1", ids).fetchone()
+    if fila:
+        return json.loads(fila[0])
+    inicio = _instante(e["kickoff"])
+    if analisis and inicio and ahora < inicio and e["estado"] == "scheduled":
+        analisis = dict(analisis, publishedAt=ahora.isoformat(), modelVersion=e["version"])
+        db.execute("INSERT INTO pronosticos VALUES(?,?,?,?)", (e["id"], analisis["publishedAt"], e["version"], json.dumps(analisis)))
+    return analisis
+
+
+def resultado_publicado(analisis, kickoff):
+    fecha = _instante((analisis or {}).get("publishedAt"))
+    inicio = _instante(kickoff)
+    return bool(fecha and inicio and fecha < inicio)
+
+
+def generar(fuente, salida, fecha_corte, etiqueta_fuente, reentrenar=False):
     t0 = time.time()
+    if RUTA_VIVO.exists():
+        with sqlite3.connect(RUTA_VIVO) as db_vivo:
+            preparar(db_vivo)
+        db_vivo.close()
     d = cargar(fuente)
     agenda = resolver_agenda(d, fecha_corte)
     recuperados = recuperar_finales(fuente.archivo, d, agenda, fecha_corte) if isinstance(fuente, HistoricoComplementado) else []
@@ -1245,11 +1362,11 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
         for clave, estadisticas in estadisticas_partidos(fuente.archivo, claves).items():
             actual = d["stats"].setdefault(clave, {})
             actual.update({k: v for k, v in estadisticas.items() if actual.get(k) is None})
-    corte_modelos = min(e["fecha"] for e in agenda)
+    corte_modelos = corte_mensual(fecha_corte.isoformat(), fecha_corte.isoformat())
     ctx = Contexto(d)
 
     log("Calculando características partido a partido (sin información futura)")
-    motor = Motor()
+    motor = Motor(c for c, liga in d["comps"].items() if any(n in liga["nombre"].lower() for n in ("champions league", "europa league", "conference league")) and (liga["pais"] or "").lower() in ("europe", "europa", "world", ""))
     eventos = defaultdict(list)
     for m in d["partidos"]:
         eventos[m["fecha"]].append(("h", m))
@@ -1269,6 +1386,12 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
             if x["terminado"] and INICIO_ENTRENO <= dia < corte_modelos:
                 f = motor.caracteristicas(x["local"], x["visita"], x["comp"], dia, x["neutral"])
                 if min(f["n_h"], f["n_a"]) >= MIN_PARTIDOS:
+                    for k in ("corners", "cards"):
+                        valores = [f[k + suf] for suf in ("_f_h", "_c_a", "_f_a", "_c_h")]
+                        f["media_" + k] = sum(valores) / 2 if None not in valores else None
+                        reales = [d["stats"].get((x["id"], x[lado]), {}).get(k) for lado in ("local", "visita")]
+                        f["real_" + k] = sum(reales) if None not in reales else None
+                    f = {k: f[k] for k in (*VECTOR, *CONTEXTO, "media_corners", "media_cards", "real_corners", "real_cards")}
                     entreno.append((dia, f, 0 if x["gl"] > x["gv"] else 1 if x["gl"] == x["gv"] else 2,
                                     x["gl"], x["gv"]))
         for tipo, x in eventos[dia]:
@@ -1276,52 +1399,49 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
                 motor.actualizar(x, d["stats"])
     log(f"Ejemplos de entrenamiento: {len(entreno)} (desde {INICIO_ENTRENO} hasta {corte_modelos})")
 
-    A = [r for r in entreno if r[0] < INICIO_APILADO]
-    B = [r for r in entreno if r[0] >= INICIO_APILADO]
-    medias = {k: float(np.mean([f[k] for _, f, *_ in A if f.get(k) is not None] or [0])) for k in VECTOR}
-    XA = np.array([vector(f, medias) for _, f, *_ in A])
-    yA = np.array([r[2] for r in A])
-    log(f"Entrenando modelos base con {len(A)} partidos (hasta {INICIO_APILADO})")
-    rho = M.ajustar_rho([f["lam_h"] for _, f, *_ in A], [f["lam_a"] for _, f, *_ in A],
-                        np.array([r[3] for r in A]), np.array([r[4] for r in A]))
-    elo = M.LogisticaMultinomial(epocas=300).fit(XA[:, :1], yA)
-    logistica = M.LogisticaMultinomial().fit(XA, yA)
-    bayes = M.BayesGaussiano().fit(XA, yA)
-
-    def base(feats):
-        X = np.array([vector(f, medias) for f in feats])
-        poisson = np.array([M.resultado_desde_matriz(M.matriz_marcadores(f["lam_h"], f["lam_a"])) for f in feats])
-        dc = np.array([M.resultado_desde_matriz(M.matriz_marcadores(f["lam_h"], f["lam_a"], rho)) for f in feats])
-        salida_base = {"elo": elo.predict_proba(X[:, :1]), "poisson": poisson, "dixonColes": dc,
-                       "logistic": logistica.predict_proba(X), "bayes": bayes.predict_proba(X)}
-        apilado = np.hstack([salida_base[k] for k in ("elo", "poisson", "dixonColes", "logistic", "bayes")]
-                            + [X[:, [0, 3, 4, 5, 6]]])
-        return salida_base, apilado
-
-    log(f"Entrenando la red neuronal de apilamiento con {len(B)} partidos ({INICIO_APILADO} a {corte_modelos})")
-    yB = np.array([r[2] for r in B])
-    baseB, ZB = base([f for _, f, *_ in B])
-    fechas_b = [r[0] for r in B]
-    corte = bisect_left(fechas_b, fechas_b[int(len(B) * 0.8)])
-    red_eval = M.RedNeuronal().fit(ZB[:corte], yB[:corte])
-    evaluacion = {k: M.metricas(v[corte:], yB[corte:]) for k, v in baseB.items()}
-    evaluacion["neural"] = M.metricas(red_eval.predict_proba(ZB[corte:]), yB[corte:])
-    # Modelo final con todo el tramo de apilamiento y el número de épocas elegido por la validación.
-    red = M.RedNeuronal(epocas=red_eval.mejor_epoca).fit(ZB, yB, validacion=0)
-    log(f"Red neuronal: {red_eval.mejor_epoca} épocas elegidas por parada temprana")
-    periodo_eval = (B[corte][0], B[-1][0])
-
     log("Analizando los partidos del catálogo")
     mercado, operativo = mercado_y_operativo(d, agenda)
     secundarias = cuotas_secundarias(d, agenda)
     apuestas = defaultdict(lambda: {"n": 0, "won": 0, "profit": 0.0})
     con_feat = [e for e in agenda if tiene_muestra(e, d["equipos"])]
-    base_cat, Zcat = base([e["feat"] for e in con_feat]) if con_feat else ({}, None)
-    nn_cat = red.predict_proba(Zcat) if con_feat else None
+    bloques = defaultdict(list)
+    for e in con_feat:
+        bloques[corte_mensual(e["corte_previo"], fecha_corte.isoformat())].append(e)
+    carpeta = salida.parent / "modelos_entrenados"
+    carpeta.mkdir(exist_ok=True)
+    informes = {}
+    fechas = [r[0] for r in entreno]
+    huella = hashlib.sha256((inspect.getsource(entrenar) + inspect.getsource(predecir_base) + str(VECTOR) + str(CONTEXTO)).encode() + Path(M.__file__).read_bytes())
+    previo = 0
+    for corte_modelos, encuentros in sorted(bloques.items()):
+        fin = bisect_left(fechas, corte_modelos)
+        for r in entreno[previo:fin]:
+            huella.update(pickle.dumps(r, protocol=5))
+        previo = fin
+        version = corte_modelos + "-" + huella.hexdigest()[:16]
+        ruta = carpeta / (version + ".pkl")
+        if ruta.exists() and not reentrenar:
+            with ruta.open("rb") as archivo:
+                params, red, usar, dispersion, informe = pickle.load(archivo)
+        else:
+            resultado = entrenar(entreno[:fin], corte_modelos)
+            params, red, usar, dispersion, informe = resultado
+            temporal = ruta.with_suffix(".tmp")
+            temporal.write_bytes(pickle.dumps(resultado, protocol=5))
+            temporal.replace(ruta)
+        informe["version"] = version
+        informes[corte_modelos] = informe
+        for mercado_nombre, prueba in informe["comparacion"].items():
+            log(f"{corte_modelos} {mercado_nombre}: {prueba}")
+        feats = [e["feat"] for e in encuentros]
+        pred, Z = predecir_base(feats, params)
+        if usar:
+            Z = np.column_stack((Z, [[f[k] for k in CONTEXTO] for f in feats]))
+        pred["neural"] = red.predict_proba(Z)
+        for i, e in enumerate(encuentros):
+            e.update(modelos={k: v[i].tolist() for k, v in pred.items()}, rho=params[1], dispersion=dispersion, version=version)
     vivo = defaultdict(lambda: ([], []))
-    for i, e in enumerate(con_feat):
-        e["modelos"] = {k: v[i].tolist() for k, v in base_cat.items()}
-        e["modelos"]["neural"] = nn_cat[i].tolist()
+    for e in con_feat:
         if e["id"] in mercado:
             e["modelos"]["market"] = mercado[e["id"]]["probs"]
         if e["id"] in operativo:
@@ -1360,6 +1480,12 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
     db.executemany("INSERT INTO alias VALUES(?,?)", [(a, e["id"]) for e in agenda for a in e["alias"] if a != e["id"]])
     ligas, equipos = {}, {}
     escritas = set()
+    congelados = sqlite3.connect(RUTA_VIVO, timeout=60)
+    preparar(congelados)
+    congelados.execute("CREATE TABLE IF NOT EXISTS pronosticos(partido TEXT PRIMARY KEY, publicado TEXT NOT NULL, version TEXT NOT NULL, datos TEXT NOT NULL)")
+    muestras = defaultdict(lambda: ([], []))
+    deciles = [[0, 0., 0] for _ in range(10)]
+    registro = []
     for e in agenda:
         h, a = e["local"], e["visita"]
         temporada = e["temporada"]
@@ -1400,11 +1526,15 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
                 post = {"home": sh, "away": sa}
         analisis = None
         resumen = {"statusLabel": ESTADOS.get(e["estado"], e["estado"]), "ht": None}
+        if e["estado"] == "in_progress":
+            minuto = next((d["minutos"][a] for a in [e["id"], *e["alias"]] if a in d["minutos"]), None)
+            if minuto is not None:
+                resumen["statusLabel"] = f"En juego · {minuto}′"
         if e["htl"] is not None and e["htv"] is not None:
             resumen["ht"] = f"{e['htl']}-{e['htv']}"
         if f and e.get("modelos"):
             final = e["modelos"]["neural"]
-            goles = M.mercados_goles(M.matriz_marcadores(f["lam_h"], f["lam_a"], rho))
+            goles = M.mercados_goles(M.matriz_marcadores(f["lam_h"], f["lam_a"], e["rho"]))
             extra = {}
             lineas = {"corners": (7.5, 8.5, 9.5, 10.5, 11.5), "cards": (2.5, 3.5, 4.5, 5.5),
                       "shots": (18.5, 21.5, 24.5, 27.5), "sot": (5.5, 7.5, 9.5)}
@@ -1415,7 +1545,7 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
                     eh = (f[f"{k}_f_h"] + f[f"{k}_c_a"]) / 2
                     ea = (f[f"{k}_f_a"] + f[f"{k}_c_h"]) / 2
                     extra[k] = {"home": round(eh, 2), "away": round(ea, 2), "total": round(eh + ea, 2),
-                                "lines": M.lineas_poisson(eh + ea, ls)}
+                                "lines": M.lineas_conteo(eh + ea, ls, e["dispersion"].get(k))}
             mercado_e = mercado.get(e["id"])
             valor = opciones_con_cuota(final, goles, extra, mercado_e, secundarias.get(e["id"], {}), local, visita)
             stake = elegir_stake(final, goles, mercado_e, local, visita, valor)
@@ -1441,6 +1571,25 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
                 "market": mercado_e, "stake": stake, "explanation": explicacion, "value": valor_json,
                 "dataUntil": previo, "agreement": float(np.std([p[int(np.argmax(final))]
                                                                     for p in modelos_txt.values()]))}
+        analisis = congelar(congelados, e, analisis, datetime.now(timezone.utc))
+        if analisis:
+            stake = analisis["stake"]
+            if e["estado"] == "finished" and None not in (e["gl"], e["gv"]) and resultado_publicado(analisis, e["kickoff"]):
+                y = 0 if e["gl"] > e["gv"] else 2 if e["gl"] < e["gv"] else 1
+                for modelo in analisis["models"]:
+                    probs = [modelo["probs"][k] for k in M.CLASES]
+                    muestras[modelo["id"]][0].append(probs)
+                    muestras[modelo["id"]][1].append(y)
+                for j, k in enumerate(M.CLASES):
+                    prob = analisis["final"][k]
+                    cubo = deciles[min(9, int(prob * 10))]
+                    cubo[0] += 1
+                    cubo[1] += prob
+                    cubo[2] += j == y
+                acierto = acierto_opcion(stake["key"], e["gl"], e["gv"], ((post or {}).get("home"), (post or {}).get("away"))) if stake.get("key") else None
+                cuota = stake.get("odds")
+                registro.append(dict(date=e["fecha"], league=comp.get("nombre"), match=local+" – "+visita, pick=stake["market"],
+                                     won=acierto, profit=(cuota-1 if acierto else -1) if cuota and acierto is not None else None))
             resumen.update(final=analisis["final"], pick=stake["market"], stake=stake["stake"],
                            pickProbability=stake["probability"])
         detalle = {"round": e["ronda"], "venue": e["estadio_op"], "season": d["temporadas"].get(temporada, {}).get("etiqueta"),
@@ -1506,6 +1655,9 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
                         "capacity": estadio.get("capacidad"), "recent": ultimos,
                         "summary": ctx.resumen_stats(t, ctx.previos(t, hoy))}, ensure_ascii=False)))
 
+    honestas = {k: M.metricas(np.array(p), np.array(y)) for k, (p, y) in muestras.items()}
+    calibracion = [dict(decil=i+1, n=n, mean=p/n if n else None, frequency=w/n if n else None)
+                   for i, (n, p, w) in enumerate(deciles)]
     dias = sorted({e["fecha"] for e in agenda})
     defecto = next((x for x in dias if x >= fecha_corte.isoformat()), dias[-1])
     meta = {
@@ -1515,9 +1667,8 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
         "liveData": RUTA_VIVO.exists(), "days": dias, "source": etiqueta_fuente,
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "models": {
-            "trainingFrom": INICIO_ENTRENO, "stackingFrom": INICIO_APILADO, "cutoff": corte_modelos,
-            "trainingMatches": len(A), "stackingMatches": len(B), "dixonColesRho": rho,
-            "evaluationPeriod": periodo_eval, "evaluation": evaluacion, "live": en_vivo,
+            **informe, "blocks": informes, "trainingFrom": INICIO_ENTRENO,
+            "reconstruction": en_vivo, "live": en_vivo, "published": honestas, "calibration": calibracion, "selections": registro,
             "valueBets": {f: {**r, "name": FAMILIAS[f], "roi": r["profit"] / r["n"] if r["n"] else None}
                           for f, r in sorted(apuestas.items())},
             "catalog": {"matches": len(agenda), "analysed": len(con_feat),
@@ -1529,12 +1680,14 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
     db.commit()
     db.close()
     tmp.replace(salida)
+    congelados.commit()
+    congelados.close()
     log(f"Listo: {len(agenda)} partidos ({len(con_feat)} analizados), {len(ligas)} ligas, {len(equipos)} equipos, "
         f"{salida.stat().st_size / 1e6:.1f} MB en {time.time() - t0:.0f} s")
-    for k, v in evaluacion.items():
+    for k, v in informe["evaluation"].items():
         log(f"  {k:12s} validación: acierto {v['accuracy']:.3f} · log loss {v['logLoss']:.3f} · n={v['n']}")
     for k, v in en_vivo.items():
-        log(f"  {k:12s} en vivo:     acierto {v['accuracy']:.3f} · log loss {v['logLoss']:.3f} · n={v['n']}")
+        log(f"  {k:12s} reconstrucción: acierto {v['accuracy']:.3f} · log loss {v['logLoss']:.3f} · n={v['n']}")
     for f, r in sorted(apuestas.items()):
         log(f"  ventaja {f:8s} {r['n']:4d} selecciones · acierto {r['won'] / r['n']:.3f} · "
             f"rendimiento {r['profit'] / r['n']:+.3f} por unidad")
@@ -1543,10 +1696,12 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     origen = parser.add_mutually_exclusive_group()
+    origen.add_argument("--historico", type=Path, help="Histórico SQLite firmado")
     origen.add_argument("--respaldo", type=Path, help="Copia pg_dump; sin ella se usa PostgreSQL del .env")
     origen.add_argument("--completar-con", type=Path, help="Usa PostgreSQL y recupera encuentros y lecturas operativas del respaldo verificado")
     parser.add_argument("--fecha", type=date.fromisoformat, help="Fecha de corte de los datos, AAAA-MM-DD")
-    parser.add_argument("--salida", type=Path, default=ROOT / "catalogo.sqlite")
+    parser.add_argument("--salida", type=Path, default=Path(os.getenv("GOOL_CATALOGO", ARCHIVOS / "catalogo.sqlite")))
+    parser.add_argument("--reentrenar", action="store_true")
     args = parser.parse_args()
     archivo = args.respaldo or args.completar_con
     if archivo:
@@ -1558,7 +1713,12 @@ if __name__ == "__main__":
             with archivo.open("rb") as entrada:
                 if hashlib.file_digest(entrada, "sha256").hexdigest() != firma.read_text().split()[0].lower():
                     raise SystemExit("SHA-256 incorrecto: el respaldo está dañado o fue modificado.")
-    if args.respaldo:
+    if args.historico:
+        if not firmado(args.historico):
+            parser.error("SHA-256 del histórico ausente o incorrecto")
+        fuente, etiqueta = HistoricoSQLite(args.historico), "Histórico SQLite firmado + datos locales"
+        fecha = args.fecha or datetime.now(LIMA).date()
+    elif args.respaldo:
         fuente, etiqueta = Archivo(args.respaldo), f"Respaldo {args.respaldo.name}"
         marca = re.search(r"\.(\d{8})[-.]", args.respaldo.name)
         fecha = args.fecha or (datetime.now(LIMA).date() if RUTA_VIVO.exists() else
@@ -1575,4 +1735,4 @@ if __name__ == "__main__":
             fuente = HistoricoComplementado(fuente, Archivo(archivo))
             etiqueta += f" + archivo operativo {archivo.name}"
         fecha = args.fecha or datetime.now(LIMA).date()
-    generar(fuente, args.salida, fecha, etiqueta)
+    generar(fuente, args.salida, fecha, etiqueta, args.reentrenar)

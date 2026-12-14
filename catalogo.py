@@ -2,6 +2,10 @@
 
 El archivo se abre en modo solo lectura en cada petición; si se regenera, la web lo usa sin reiniciar.
 """
+from threading import RLock
+from collections import OrderedDict
+from copy import deepcopy
+from functools import wraps
 import json
 import os
 import sqlite3
@@ -12,8 +16,10 @@ from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
+from conexion import ARCHIVOS
+
 ROOT = Path(__file__).resolve().parent
-RUTA = Path(os.getenv("GOOL_CATALOGO", str(ROOT / "catalogo.sqlite")))
+RUTA = Path(os.getenv("GOOL_CATALOGO", str(ARCHIVOS / "catalogo.sqlite")))
 PROXIMOS = ("scheduled", "pending", "postponed", "in_progress")
 
 
@@ -21,10 +27,41 @@ class SinCatalogo(RuntimeError):
     pass
 
 
+class ConexionCatalogo(sqlite3.Connection):
+    version = None
+
+
+def cache_consulta(funcion):
+    cache = OrderedDict()
+    lock = RLock()
+
+    @wraps(funcion)
+    def consultar(c, *args, **kwargs):
+        version = getattr(c, "version", None)
+        if version is None:
+            return funcion(c, *args, **kwargs)
+        noticias = ARCHIVOS / "noticias.sqlite"
+        sello = noticias.stat().st_mtime_ns if funcion.__name__ == "partido" and noticias.exists() else None
+        clave = (version, sello, args, tuple(sorted(kwargs.items())))
+        with lock:
+            if clave in cache:
+                cache.move_to_end(clave)
+                return deepcopy(cache[clave])
+        datos = funcion(c, *args, **kwargs)
+        with lock:
+            cache[clave] = datos
+            if len(cache) > 128:
+                cache.popitem(last=False)
+        return deepcopy(datos)
+    return consultar
+
+
 def conectar():
     if not RUTA.is_file():
         raise SinCatalogo(f"Falta {RUTA.name}. Genera el catálogo con: python generar.py")
-    conn = sqlite3.connect(RUTA.resolve().as_uri() + "?mode=ro", uri=True)
+    version = (str(RUTA), RUTA.stat().st_mtime_ns)
+    conn = sqlite3.connect(RUTA.resolve().as_uri() + "?mode=ro", uri=True, factory=ConexionCatalogo)
+    conn.version = version
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -63,6 +100,7 @@ def _resumen(r, visible):
     return d
 
 
+@cache_consulta
 def jornada(c, fecha, liga=None, estado=None, q="", visible=True):
     """Partidos de un día con filtros de liga (id o nombre), estado (finished/upcoming) y equipo."""
     filas = [_resumen(r, visible) for r in
@@ -152,7 +190,7 @@ def noticias_partido(d):
     if not corte.tzinfo:
         corte = corte.replace(tzinfo=lima)
     filas = list(d.get("news") or [])
-    ruta = ROOT / "noticias.sqlite"
+    ruta = ARCHIVOS / "noticias.sqlite"
     if ruta.exists():
         with closing(sqlite3.connect(ruta.as_uri() + "?mode=ro", uri=True)) as db:
             db.row_factory = sqlite3.Row
@@ -206,6 +244,7 @@ def seleccionar_noticias(noticias):
     return elegidas
 
 
+@cache_consulta
 def partido(c, match_id, visible=True):
     r = c.execute("SELECT * FROM partidos WHERE id=?", (match_id,)).fetchone()
     if not r:
@@ -230,11 +269,13 @@ def partido(c, match_id, visible=True):
     return d
 
 
+@cache_consulta
 def ligas(c):
     return [{"id": r["id"], "name": r["nombre"], "country": r["pais"], "kind": r["tipo"], "season": r["temporada"],
              "matches": r["partidos"]} for r in c.execute("SELECT * FROM ligas ORDER BY pais IS NULL, pais, nombre")]
 
 
+@cache_consulta
 def liga(c, liga_id, visible=True, temporada=None):
     r = c.execute("SELECT * FROM ligas WHERE id=?", (liga_id,)).fetchone()
     if not r:
@@ -264,6 +305,7 @@ def liga(c, liga_id, visible=True, temporada=None):
             "recent": [p for p in reversed(partidos) if p["status"] == "finished"][:20]}
 
 
+@cache_consulta
 def equipo(c, equipo_id, visible=True, temporada=None):
     r = c.execute("SELECT * FROM equipos WHERE id=?", (equipo_id,)).fetchone()
     seasons = opciones(c, None, equipo_id)

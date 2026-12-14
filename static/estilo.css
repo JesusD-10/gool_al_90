@@ -257,3 +257,16 @@ ul.factors{margin:0;padding-left:18px;display:grid;gap:8px;line-height:1.5}
 main{max-width:1600px}
 @media (max-width:1280px){.con-lateral{grid-template-columns:minmax(0,1fr)}.ad-lateral{display:none}}
 @media (max-width:560px){.ad-superior,.ad-inferior{min-height:70px}}
+
+:focus-visible{outline:3px solid #ffe49a;outline-offset:2px}
+footer nav{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:12px}
+#consentimiento{position:fixed;z-index:20;bottom:8px;left:8px;max-width:min(40rem,calc(100% - 16px));border:1px solid #aaa}
+#consentimiento[hidden]{display:none}
+.panel{max-width:100%;overflow-x:auto}
+.layout>section,.grid2>*{min-width:0}
+@media(max-width:800px){
+ .top-in{height:auto;flex-wrap:wrap;gap:6px;padding:8px 12px}
+ .top-in nav{display:flex;order:3;width:100%;overflow-x:auto;white-space:nowrap;gap:8px}
+ .top-in nav a{display:inline-flex;flex:none;padding:7px 3px}
+ .top-in .cta{margin-left:auto}
+}

@@ -1,0 +1,13 @@
+www.gool-al-90.online {
+    redir https://gool-al-90.online{uri} permanent
+}
+gool-al-90.online {
+    encode gzip
+    header {
+        -Server
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        Strict-Transport-Security max-age=31536000
+    }
+    reverse_proxy web:8090
+}

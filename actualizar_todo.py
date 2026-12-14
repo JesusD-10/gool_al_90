@@ -5,6 +5,9 @@ privado/actualizaciones.log sin secretos. Si un paso falla, los siguientes sigue
 el catálogo solo se reemplaza cuando se generó completo.
 """
 import argparse
+import os
+import shutil
+from historico import firmado
 import hashlib
 import subprocess
 import sys
@@ -12,10 +15,10 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from conexion import Postgres
+from conexion import ARCHIVOS, Postgres
 
 ROOT = Path(__file__).resolve().parent
-REGISTRO = ROOT / "privado" / "actualizaciones.log"
+REGISTRO = Path(os.getenv("GOOL_DATA", ROOT / "privado")) / "actualizaciones.log"
 
 
 def anotar(texto):
@@ -59,10 +62,13 @@ def main():
     anotar("Inicio de la actualización")
     paso("Datos en vivo", ["vivo.py", "actualizar", "--presupuesto", str(args.presupuesto)], 1800)
     respaldo = respaldo_valido()
-    if Postgres().disponible():
+    historico = Path(os.getenv("GOOL_HISTORICO", ARCHIVOS / "historico.sqlite"))
+    if (shutil.which("psql") or os.name == "nt") and Postgres().disponible():
         generar = ["generar.py", "--completar-con", str(respaldo)] if respaldo else ["generar.py"]
     else:
         generar = ["generar.py", "--respaldo", str(respaldo)] if respaldo else None
+    if generar is None and firmado(historico):
+        generar = ["generar.py", "--historico", str(historico)]
     if generar:
         paso("Catálogo", generar, 3600)
     else:

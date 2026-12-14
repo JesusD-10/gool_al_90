@@ -218,3 +218,36 @@ def lineas_poisson(lam, lineas):
     pmf = _poisson_pmf(lam, n=80)
     acumulada = np.cumsum(pmf)
     return [{"line": l, "over": float(1 - acumulada[int(l)]), "under": float(acumulada[int(l)])} for l in lineas]
+
+
+def validar_conteo(base, prueba):
+    """Estima Var(Y|mu)=mu+alpha*mu² y compara log loss de conteo fuera de muestra."""
+    if not base or not prueba:
+        return None, dict(n=len(prueba), antes=None, candidato=None, aceptado=False)
+    mu, y = np.asarray(base).T
+    alpha = max(0., float(np.sum((y-mu)**2-mu) / max(1e-12, np.sum(mu**2))))
+    valores = []
+    for media, real in prueba:
+        media = max(1e-9, media)
+        pois = real*math.log(media)-media-math.lgamma(real+1)
+        nb = pois
+        if alpha > 1e-6:
+            r = 1/alpha
+            nb = (math.lgamma(real+r)-math.lgamma(r)-math.lgamma(real+1)
+                  -r*math.log1p(media/r)+real*math.log(media/(media+r)))
+        valores.append((-pois, -nb))
+    antes, despues = map(float, np.mean(valores, axis=0))
+    usar = despues < antes
+    return alpha if usar else None, dict(n=len(prueba), antes=antes, candidato=despues, aceptado=usar)
+
+
+def lineas_conteo(media, lineas, alpha=None):
+    if not alpha:
+        return lineas_poisson(media, lineas)
+    r = 1/alpha
+    p = (1 + media/r)**(-r)
+    acumulada = [p]
+    for k in range(1, int(max(lineas))+1):
+        p *= (k-1+r)/k * media/(media+r)
+        acumulada.append(min(1., acumulada[-1]+p))
+    return [dict(line=l, under=acumulada[int(l)], over=1-acumulada[int(l)]) for l in lineas]

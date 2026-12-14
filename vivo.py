@@ -10,13 +10,13 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from conexion import Archivo, ROOT, entorno
+from conexion import ARCHIVOS, Archivo, ROOT, entorno
 from competiciones import COMPETICIONES, POR_AF, POR_FD, ligas_efectivas
 
 UTC = timezone.utc
 LIMA = timezone(timedelta(hours=-5))
 AF, FD = "api-football", "football-data.org"
-RUTA = ROOT / "vivo.sqlite"
+RUTA = ARCHIVOS / "vivo.sqlite"
 DETALLES = {"statistics": "estadisticas", "events": "eventos", "lineups": "alineaciones"}
 CAMPOS = {"Ball Possession": "posesion", "Total Shots": "remates", "Shots on Goal": "remates_arco",
           "Shots off Goal": "remates_fuera", "Blocked Shots": "bloqueados", "Corner Kicks": "corners",
@@ -53,6 +53,11 @@ def preparar(db):
     for campo in ("local_logo", "visita_logo", "local_pais", "visita_pais"):
         if campo not in columnas:
             db.execute(f"ALTER TABLE partidos ADD COLUMN {campo} TEXT")
+
+    if "minuto" not in columnas:
+        db.execute("ALTER TABLE partidos ADD COLUMN minuto INTEGER")
+
+    db.execute("PRAGMA user_version=2")
 
 
 def actualizar_fila(db, tabla, valores):
@@ -97,7 +102,7 @@ def guardar_partidos(db, proveedor, filas, ligas, ahora):
             (proveedor, ident, local["id"], visita["id"])).fetchone()
         if previos:
             valores = (*valores[:-4], *(v or antiguo for v, antiguo in zip(valores[-4:], previos)))
-        actualizar_fila(db, "partidos", valores)
+        actualizar_fila(db, "partidos", (*valores, juego["status"].get("elapsed") if proveedor == AF else f.get("minute")))
 
 
 def guardar_detalle(db, tipo, partido, filas, ahora):
@@ -153,6 +158,11 @@ def ligas_catalogo():
     # Primera ejecución con un catálogo antiguo que aún no guarda los IDs de liga.
     for ruta in sorted(ROOT.parent.glob("sportsdata_db.*.dump"), reverse=True):
         return ligas_efectivas(ligas_agenda(Archivo(ruta).filas("operational_fixtures", columnas=["competition"])))
+    from historico import HistoricoSQLite, firmado
+    import os
+    historico = Path(os.getenv("GOOL_HISTORICO", ARCHIVOS / "historico.sqlite"))
+    if firmado(historico):
+        return ligas_efectivas(ligas_agenda(HistoricoSQLite(historico).filas("operational_fixtures", columnas=["competition"])))
     from conexion import Postgres
     return ligas_efectivas(ligas_agenda(Postgres().filas("operational_fixtures", columnas=["competition"])))
 
@@ -338,6 +348,12 @@ def main():
     parser.add_argument("--simular", action="store_true")
     parser.add_argument("--base", type=Path, default=RUTA)
     args = parser.parse_args()
+    if args.accion == "rellenar" and args.simular:
+        args.hasta = args.hasta or datetime.now(LIMA).date()
+        args.desde = args.desde or args.hasta - timedelta(days=29)
+        for c in COMPETICIONES:
+            if not c.fd:
+                print(f"{c.nombre}: sin cobertura football-data.org para {args.desde} a {args.hasta}")
     if args.accion == "rellenar" and (not args.desde or not args.hasta or args.desde > args.hasta):
         parser.error("rellenar requiere --desde y --hasta en orden cronológico")
     efimera = args.simular or args.accion == "estado"
@@ -355,7 +371,7 @@ def main():
                 AND NOT EXISTS(SELECT 1 FROM estadisticas e WHERE (p.proveedor,p.id_proveedor)=(e.proveedor,e.id_proveedor))""").fetchone()[0])
             print("Última actualización:",db.execute("SELECT max(actualizado) FROM partidos").fetchone()[0] or "sin datos")
         else:
-            presupuesto = args.presupuesto if args.presupuesto is not None else (30 if args.accion == "rellenar" else 80)
+            presupuesto = args.presupuesto if args.presupuesto is not None else (float("inf") if args.simular else 30 if args.accion == "rellenar" else 80)
             colector = Colector(db, {} if args.simular else entorno(), presupuesto, args.simular)
             if args.accion == "rellenar":
                 rellenar(colector, args.desde, args.hasta)

@@ -4,17 +4,24 @@ import os
 import secrets
 import sqlite3
 import sys
+import time
+from urllib.parse import urlencode
+from xml.etree import ElementTree as ET
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 
 from nucleo import (DATA, DatosInvalidos, analisis_visible, autenticar, cobro_activo, database, es_pro,
                     guardar_captura, payment_ready, registrar, seleccion, telegram, ultimo_pago)
 from flask import Flask, abort, flash, g, Response, redirect, render_template, request, send_file, session, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 import catalogo
 from api import api
 
 app = Flask(__name__)
+PRODUCCION = os.getenv("GOOL_PRODUCCION") == "1"
+if PRODUCCION:
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=0)
 key = DATA / "sesion.key"
 if not key.exists():
     try:
@@ -24,7 +31,9 @@ if not key.exists():
         pass
 app.config.update(SECRET_KEY=key.read_bytes(), MAX_CONTENT_LENGTH=6 * 1024**2,
                   SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
-                  SESSION_COOKIE_SECURE=os.getenv("GOOL_HTTPS") == "1")
+                  SESSION_COOKIE_SECURE=PRODUCCION or os.getenv("GOOL_HTTPS") == "1")
+app.config["CORREO_CONTACTO"] = os.getenv("GOOL_CORREO_CONTACTO")
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 86400
 app.register_blueprint(api)
 LIMA = timezone(timedelta(hours=-5))
 DIAS = ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
@@ -90,6 +99,8 @@ def long_day(value):
 
 @app.before_request
 def context():
+    if request.endpoint in ("salud", "static"):
+        return
     g.db = database()
     if request.path.startswith("/api/"):
         return  # La API usa tokens Bearer, sin cookies de sesión (ver api.py).
@@ -146,6 +157,68 @@ def anuncios():
     return espacios
 
 
+DOMINIO = "https://gool-al-90.online"
+
+
+@app.get("/salud")
+def salud():
+    try:
+        edad = max(0, time.time() - catalogo.RUTA.stat().st_mtime)
+    except FileNotFoundError:
+        edad = None
+    vigente = edad is not None and edad <= 12 * 3600
+    return {"ok": vigente, "catalogAgeSeconds": int(edad) if edad is not None else None}, 200 if vigente else 503, {"Cache-Control": "no-store"}
+
+
+@app.after_request
+def cabeceras(respuesta):
+    if PRODUCCION:
+        respuesta.headers.update({
+            "Strict-Transport-Security": "max-age=31536000",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; "
+                "frame-ancestors 'none'; form-action 'self'; img-src 'self' https: data:; "
+                "style-src 'self' 'unsafe-inline'; script-src 'self' https://*.googlesyndication.com "
+                "https://*.doubleclick.net https://*.google.com; frame-src https://*.googlesyndication.com "
+                "https://*.doubleclick.net https://*.google.com; connect-src 'self' https://*.googlesyndication.com "
+                "https://*.doubleclick.net https://*.google.com",
+        })
+    return respuesta
+
+LEGALES = {"terminos": "Términos de uso", "privacidad": "Política de privacidad",
+           "juego-responsable": "Juego responsable", "contacto": "Contacto"}
+
+
+@app.get("/<pagina>")
+def legal(pagina):
+    if pagina not in LEGALES:
+        abort(404)
+    return render_template("legal.html", pagina=pagina, titulo=LEGALES[pagina])
+
+
+@app.errorhandler(404)
+@app.errorhandler(500)
+def error_web(error):
+    return render_template("error.html", codigo=error.code), error.code
+
+
+@app.get("/robots.txt")
+def robots():
+    return Response(f"User-agent: *\nDisallow: /cuenta\nDisallow: /api/\nSitemap: {DOMINIO}/sitemap.xml\n", mimetype="text/plain")
+
+
+@app.get("/sitemap.xml")
+def sitemap():
+    raiz = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
+    rutas = ["/", "/ligas", "/modelos", *("/"+p for p in LEGALES)]
+    for tabla, endpoint, clave in (("partidos", "detail", "match_id"), ("ligas", "league", "liga_id"), ("equipos", "team", "equipo_id")):
+        rutas.extend(url_for(endpoint, **{clave: r[0]}) for r in cat().execute(f"SELECT id FROM {tabla}"))
+    for ruta in rutas:
+        ET.SubElement(ET.SubElement(raiz, "url"), "loc").text = DOMINIO + ruta
+    return Response(ET.tostring(raiz, encoding="utf-8", xml_declaration=True), mimetype="application/xml")
+
+
 @app.get("/ads.txt")
 def ads_txt():
     cliente = os.getenv("GOOL_ADSENSE_CLIENT", "").strip().removeprefix("ca-")
@@ -157,7 +230,9 @@ def ads_txt():
 @app.context_processor
 def settings():
     espacios = anuncios()
-    return dict(telegram=telegram(), paid=cobro_activo(), pestanas=PESTANAS, anuncios=espacios,
+    params = {k: request.args[k] for k in ("fecha", "temporada") if request.args.get(k)}
+    canonical = DOMINIO + request.path + ("?" + urlencode(params) if params else "")
+    return dict(canonical=canonical, legales=LEGALES, telegram=telegram(), paid=cobro_activo(), pestanas=PESTANAS, anuncios=espacios,
                 adsense=next((e["cliente"] for e in espacios.values() if e["tipo"] == "adsense"), None))
 
 
@@ -167,6 +242,9 @@ def home():
     day = request.args.get("fecha", catalogo.dia_por_defecto())
     estado = request.args.get("estado", "")
     liga = request.args.get("liga", "")
+    solicitado = day
+    if day not in dias:
+        day = next((d for d in dias if d > day), day)
     datos = catalogo.jornada(cat(), day, liga or None, estado or None, request.args.get("q", ""), g.visible)
     destacados = sorted((p for p in datos["matches"] if p["stake"] is not None),
                         key=lambda p: -p["stake"])[:3]
@@ -175,7 +253,7 @@ def home():
     tira = dias[max(0, i - 3):i + 4]
     anterior = next((x for x in reversed(dias) if x < day), None)
     siguiente = next((x for x in dias if x > day), None)
-    return render_template("home.html", day=day, tira=tira, anterior=anterior, siguiente=siguiente,
+    return render_template("home.html", day=day, solicitado=solicitado, tira=tira, anterior=anterior, siguiente=siguiente,
                            datos=datos, destacados=destacados, estado=estado, liga=liga, q=request.args.get("q", ""),
                            meta=catalogo.meta(), hoy=datetime.now(LIMA).date().isoformat())
 

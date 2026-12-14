@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icono, logo, barra, racha, tabla_forma, clasificacion, goles %}
 {% block title %}{{ m.home }} vs. {{ m.away }}{% endblock %}
+{% block esquema %}<script type="application/ld+json">{{ {"@context":"https://schema.org","@type":"SportsEvent","name":m.home ~ " vs. " ~ m.away,"startDate":m.kickoff or m.date,"sport":"Fútbol","location":{"@type":"Place","name":m.venue or m.league},"homeTeam":{"@type":"SportsTeam","name":m.home},"awayTeam":{"@type":"SportsTeam","name":m.away},"url":canonical}|tojson }}</script>{% endblock %}
 {% block main %}
 <a class="back" href="/?fecha={{ m.date }}">‹ Partidos del {{ m.date|dia }}</a>
 <section class="hero">

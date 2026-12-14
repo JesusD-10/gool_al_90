@@ -1,0 +1,1 @@
+{% extends "base.html" %}{% block title %}Error {{ codigo }}{% endblock %}{% block main %}<section class="panel pad"><h1>{{ codigo }} · {{ 'Página no encontrada' if codigo == 404 else 'Error al cargar la página' }}</h1><p><a href="/">Volver a la jornada</a></p></section>{% endblock %}

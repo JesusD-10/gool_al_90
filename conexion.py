@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from datos import filas, restaurador
 
 ROOT = Path(__file__).resolve().parent
+ARCHIVOS = Path(os.getenv("GOOL_ARCHIVOS", ROOT))
 
 
 def entorno():

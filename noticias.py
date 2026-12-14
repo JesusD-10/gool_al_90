@@ -22,7 +22,9 @@ from revisor_claude import Revisor
 
 REVISOR = None   # se crea en main con el tope de --max-ia
 
-RUTA = Path(__file__).with_name("noticias.sqlite")
+from conexion import ARCHIVOS
+
+RUTA = ARCHIVOS / "noticias.sqlite"
 UTC = timezone.utc
 LIMA = timezone(timedelta(hours=-5))
 
