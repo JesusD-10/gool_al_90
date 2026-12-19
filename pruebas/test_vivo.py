@@ -52,6 +52,32 @@ def base():
 
 
 class Recolector(unittest.TestCase):
+    def test_espera_sin_bloquear_escrituras_ni_consumir_cupo(self):
+        db = base()
+        c = vivo.Colector(db, {"API_FOOTBALL_API_KEY":"x"}, 10, reloj=lambda:AHORA)
+        registro, _, demora = c.reservar(vivo.AF, "/fixtures", "")
+        self.assertIsNotNone(registro)
+        self.assertEqual(demora, 0)
+        registro, _, demora = c.reservar(vivo.AF, "/fixtures", "")
+        self.assertIsNone(registro)
+        self.assertAlmostEqual(demora, 6.5)
+        self.assertFalse(db.in_transaction)
+        self.assertEqual(db.execute("SELECT count(*) FROM llamadas").fetchone()[0],1)
+        db.close()
+
+    def test_fallo_de_red_y_pausa_http_invalida(self):
+        db = base()
+        def fallo(proveedor, endpoint, params, clave):
+            return (0, {}, {}) if proveedor == vivo.AF else (429, {"Retry-After":"desconocido"}, {})
+        c = vivo.Colector(db, {"API_FOOTBALL_API_KEY":"x","FOOTBALL_DATA_API_TOKEN":"x"}, 8,
+                          transporte=fallo,reloj=lambda:AHORA)
+        for proveedor in (vivo.AF,vivo.AF,vivo.FD,vivo.FD):
+            self.assertEqual(c.pedir(proveedor,"/fixtures"),[])
+        self.assertEqual(c.fallos,2)
+        self.assertEqual(c.restantes,6)
+        self.assertEqual(db.execute("SELECT count(*) FROM limites").fetchone()[0],1)
+        db.close()
+
     def test_insercion_idempotente(self):
         db = base()
         for _ in range(2):

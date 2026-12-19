@@ -186,39 +186,55 @@ class Colector:
         self.claves = {AF: ajustes.get("API_FOOTBALL_API_KEY"), FD: ajustes.get("FOOTBALL_DATA_API_TOKEN")}
         # El .env del otro proyecto declara 70.000, pero la cuenta real informa 100 al día por cabecera:
         # se usa el menor entre el tope configurado, GOOL_AF_TOPE_DIARIO (por defecto 100) y lo que diga la API.
-        self.topes = {AF: min(int(ajustes.get("API_FOOTBALL_DAILY_BUDGET", 100)),
+        self.topes = {AF: min(100, int(ajustes.get("API_FOOTBALL_DAILY_BUDGET", 100)),
                               int(ajustes.get("GOOL_AF_TOPE_DIARIO", 100))), FD: 24}
         self.cuotas = int(ajustes.get("ODDS_DAILY_BUDGET", 12))
         self.transporte, self.reloj = transporte, reloj
         self.fallos = 0
+        self.no_disponibles = set()
         self.cuotas_ejecucion = 0
 
-    def pedir(self, proveedor, endpoint, **params):
-        if self.restantes <= 0 or not (self.claves[proveedor] or self.simular):
-            return []
+    def reservar(self, proveedor, endpoint, parametros):
+        """Devuelve el registro reservado o la espera necesaria, sin dormir con un bloqueo."""
         db = self.db
-        parametros = urlencode(params)
         with db:
             db.execute("BEGIN IMMEDIATE")
             ahora = self.reloj()
             inicio = ahora.astimezone(LIMA).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+            if proveedor == AF:
+                inicio = ahora.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
             usadas, odds = db.execute("""SELECT count(*),count(CASE WHEN endpoint='/odds' THEN 1 END)
                 FROM llamadas WHERE proveedor=? AND fecha>=?""", (proveedor, inicio.isoformat())).fetchone()
             if usadas >= self.topes[proveedor] or (endpoint == "/odds" and odds >= self.cuotas):
-                return []
+                return None, ahora, 0
             if db.execute("SELECT 1 FROM limites WHERE proveedor=? AND hasta>?", (proveedor, ahora.isoformat())).fetchone():
-                return []
+                return None, ahora, 0
             if endpoint == "/odds" and db.execute("""SELECT 1 FROM llamadas WHERE proveedor=? AND endpoint=?
                     AND parametros=? AND fecha>?""", (proveedor,endpoint,parametros,(ahora-timedelta(hours=6)).isoformat())).fetchone():
-                return []
+                return None, ahora, 0
             if not self.simular and self.transporte is solicitar:
                 # API-Football gratuito: 10 por minuto. football-data.org gratuito: 10 por minuto.
                 ultima = db.execute("SELECT max(fecha) FROM llamadas WHERE proveedor=?", (proveedor,)).fetchone()[0]
                 if ultima:
-                    time.sleep(max(0, min(6.5, 6.5-(ahora-instante(ultima)).total_seconds())))
-                ahora = self.reloj()
+                    espera = 6.5 - (ahora-instante(ultima)).total_seconds()
+                    if espera > 0:
+                        return None, ahora, espera
             registro = db.execute("INSERT INTO llamadas VALUES(?,?,?,?,0,1)",
                 (proveedor,endpoint,parametros,ahora.isoformat())).lastrowid
+            return registro, ahora, 0
+
+    def pedir(self, proveedor, endpoint, **params):
+        if proveedor in self.no_disponibles or self.restantes <= 0 or not (self.claves[proveedor] or self.simular):
+            return []
+        db = self.db
+        limite = time.monotonic() + 25
+        while True:
+            registro, ahora, espera = self.reservar(proveedor, endpoint, urlencode(params))
+            if registro is not None:
+                break
+            if not espera or time.monotonic() + espera > limite:
+                return []
+            time.sleep(espera)
         self.restantes -= 1
         if self.simular:
             print(proveedor, endpoint, parametros)
@@ -238,14 +254,20 @@ class Colector:
                 from email.utils import parsedate_to_datetime
                 try:
                     hasta = self.reloj() + timedelta(seconds=max(1, int(espera)))
-                except ValueError:
-                    hasta = parsedate_to_datetime(espera).astimezone(UTC)
+                except (ValueError, OverflowError):
+                    try:
+                        hasta = parsedate_to_datetime(espera).astimezone(UTC)
+                    except (TypeError, ValueError, OverflowError):
+                        hasta = self.reloj() + timedelta(seconds=60)
             if hasta:
-                motivo = {k: v for k, v in cabeceras.items() if "rate" in k or "request" in k}
-                print(f"Pausa de {proveedor} hasta {hasta:%H:%M} UTC (HTTP {estado}, errores {errores}, {motivo})")
+                print(f"Pausa de {proveedor} hasta {hasta:%H:%M} UTC (HTTP {estado})", flush=True)
                 actualizar_fila(db, "limites", (proveedor,hasta.isoformat()))
         if estado != 200 or (errores and errores != [] and errores != {}):
             self.fallos += 1
+            if estado in (0, 401) or estado >= 500:
+                self.no_disponibles.add(proveedor)
+            print(f"{proveedor} {endpoint}: HTTP {estado}" if estado else
+                  f"{proveedor} {endpoint}: sin conexión o tiempo de espera agotado", flush=True)
             return []
         return cuerpo.get("response" if proveedor == AF else "matches", [])
 

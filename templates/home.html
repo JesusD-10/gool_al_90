@@ -11,6 +11,8 @@
   <h3>Datos</h3><p class="muted small" style="padding:0 14px 14px">{% if meta.refreshedAt and meta.liveData %}Actualizado {{ meta.refreshedAt|relativa }}{% else %}Corte del {{ meta.updatedAt|dia }}{% endif %}. Las probabilidades usan solo información previa a cada partido.</p>
 </aside>
 <section>
+  <header class="jornada-head"><p class="eyebrow">Jornada · Hora de Lima</p><h1>{{ day|fecha|capitalize }}</h1>
+  <nav class="atajos" aria-label="Jornadas cercanas">{% for nombre, fecha in atajos %}<a href="{{ url_for('home',fecha=fecha,liga=liga or none,estado=estado or none,q=q or none) }}" {% if fecha==day %}aria-current="date"{% endif %}>{{ nombre }}</a>{% endfor %}</nav></header>
   {% if solicitado != day %}<p>Sin partidos el {{ solicitado }}. Siguiente jornada: <a href="{{ url_for('home',fecha=day) }}">{{ day|fecha }}</a>.</p>{% endif %}
   <nav class="dates" aria-label="Fechas">
     {% if anterior %}<a class="arrow" href="{{ url_for('home', fecha=anterior, liga=liga or none, estado=estado or none) }}" aria-label="Día anterior">‹</a>{% endif %}
@@ -22,19 +24,21 @@
       {% for v, t in [('', 'Todos'), ('finished', 'Finalizados'), ('upcoming', 'Próximos')] %}
       <a href="{{ url_for('home', fecha=day, liga=liga or none, estado=v or none, q=q or none) }}" {% if estado == v %}aria-current="page"{% endif %}>{{ t }}</a>{% endfor %}
     </div>
-    <form action="/"><input type="hidden" name="fecha" value="{{ day }}">{% if liga %}<input type="hidden" name="liga" value="{{ liga }}">{% endif %}
+    <form action="/"><input type="hidden" name="fecha" value="{{ day }}">{% if liga %}<input type="hidden" name="liga" value="{{ liga }}">{% endif %}{% if estado %}<input type="hidden" name="estado" value="{{ estado }}">{% endif %}
       <input type="search" name="q" value="{{ q }}" placeholder="Buscar equipo" aria-label="Buscar equipo"><button>Buscar</button></form>
   </div>
-  {% if destacados %}<section class="panel destacados"><h2 class="lg">Mayor stake de la jornada</h2>{% for p in destacados %}{{ fila(p) }}{% endfor %}</section>{% endif %}
-  {% for nombre, grupo in datos.matches|groupby('league') %}
+  {% if datos.matches %}<div class="controles-locales" hidden><label><input id="solo-favoritas" type="checkbox"> Mis ligas</label>
+  <label><input id="solo-analisis" type="checkbox"> Solo con pronóstico</label><output id="numero-partidos" aria-live="polite"></output></div>{% endif %}
+  {% for id, grupo in datos.matches|groupby('leagueId', default=0) %}
   {% set p0 = grupo[0] %}
-  <section class="panel">
-    <div class="lg">{% if p0.country %}<span class="pais">{{ p0.country }}</span>{% endif %} {{ nombre }}{% if p0.leagueId %}<a href="/liga/{{ p0.leagueId }}">Clasificación ›</a>{% endif %}</div>
+  <section class="panel jornada-liga" data-liga="{{ id or p0.league }}">
+    <div class="lg"><button hidden class="favorita" type="button" aria-label="Favorita: {{ p0.league }}" aria-pressed="false">☆</button>{% if p0.country %}<span class="pais">{{ p0.country }}</span>{% endif %} {{ p0.league }}{% if p0.leagueId %}<a href="/liga/{{ p0.leagueId }}">Clasificación ›</a>{% endif %}</div>
     {% for p in grupo %}{{ fila(p) }}{% endfor %}
   </section>
   {% else %}
-  {% if not destacados %}<div class="panel empty">No hay partidos para estos filtros. <a href="/" style="color:var(--red2)">Volver a la jornada</a></div>{% endif %}
+  <div class="panel empty">No hay partidos para estos filtros. <a href="/">Volver a la jornada</a></div>
   {% endfor %}
 </section>
 </div>
+<script defer src="{{ url_for('static',filename='jornada.js') }}"></script>
 {% endblock %}

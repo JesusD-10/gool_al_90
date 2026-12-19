@@ -1,9 +1,9 @@
 /* Gool al 90 · identidad negra y roja */
 :root{
   --bg:#0a0a0b;--panel:#141416;--panel2:#1b1b1f;--line:#2a2a30;--line2:#36363d;
-  --text:#f3f3f5;--muted:#9b9ba6;--faint:#6d6d78;
+  --text:#f3f3f5;--muted:#a5a5af;--faint:#9999a4;
   --red:#e10600;--red2:#ff2b20;--redbg:rgba(225,6,0,.14);--redline:rgba(225,6,0,.45);
-  --win:#22b35e;--draw:#8a8a94;--loss:#e5484d;
+  --win:#14783f;--draw:#62626d;--loss:#b33139;
   --radius:13px;font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif;font-size:15px;color:var(--text);background:var(--bg)
 }
 *{box-sizing:border-box}
@@ -270,3 +270,42 @@ footer nav{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:12
  .top-in nav a{display:inline-flex;flex:none;padding:7px 3px}
  .top-in .cta{margin-left:auto}
 }
+
+/* Marcadores y controles de la jornada */
+[hidden]{display:none!important}
+.jornada-head{padding:6px 0 18px}
+.jornada-head h1{font-size:clamp(1.55rem,3.5vw,2.55rem);line-height:1.1;letter-spacing:-.035em;text-wrap:balance}
+.atajos,.controles-locales,.leyenda{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.atajos{margin-top:16px;gap:4px}
+.atajos a,.favorita{border-radius:6px;background:var(--panel2);color:#f7f7f8;padding:6px 12px}
+.atajos a[aria-current]{background:#a71613;color:white}
+.controles-locales{margin:12px 0 16px;font-size:.9rem}
+.controles-locales label{cursor:pointer;display:flex;align-items:center;gap:6px}
+.controles-locales input{width:18px;height:18px;accent-color:#b91b16}
+.controles-locales output{margin-left:auto;color:var(--muted)}
+.jornada-liga .lg{flex-wrap:wrap;row-gap:6px}
+.favorita{font-size:1.25rem;line-height:1;padding:5px 8px}
+.favorita[aria-pressed=true]{color:#ffe49a}
+.row .st{font-size:.7rem;line-height:1.3}
+.row .st.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff554b;animation:pulso 1.7s ease-in-out infinite}
+@keyframes pulso{50%{opacity:.4}}
+.marcador-probable,.version,.leyenda{margin:12px 0;color:#c4c4cb}
+.marcador-probable strong,.version code{color:white}
+.leyenda{padding:0 12px;font-size:.8rem}
+.lider,.ultimo{box-shadow:inset 3px 0 #82d3ae;padding-left:9px}
+.ultimo{box-shadow:inset 3px 0 #ff8279}
+.elo{margin:12px 0}.elo svg{width:100%;max-width:260px;height:54px}
+.elo polyline{stroke:#ff756b;stroke-width:2;fill:none}
+.campo{display:grid;gap:12px;position:relative;padding:15px 6px;text-align:center;
+background:repeating-linear-gradient(#193b31 0 48px,#1e483a 48px 96px);border:1px solid #6b9381;border-radius:8px}
+.linea-campo{display:flex;justify-content:space-around;gap:4px;z-index:1}
+.linea-campo span{min-width:0;flex:1;overflow-wrap:anywhere;color:#fff;font-size:.78rem;line-height:1.25}
+.linea-campo b{display:block;width:26px;line-height:26px;margin:0 auto 4px;border:1px solid #c1c5c2;border-radius:50%;background:#151718}
+.campo::before{content:"";position:absolute;inset:50% 0 auto;border-top:1px solid #6b9381}
+.fiabilidad{display:block;width:min(100%,380px);height:auto;margin:12px auto}
+.tabs,.dates,.panel,.top nav{scrollbar-width:thin;scrollbar-color:#65656f var(--panel)}
+@media(max-width:560px){.top-in nav{flex:1 0 100%;justify-content:space-between}.top nav a{font-size:.84rem}.row{grid-template-columns:54px minmax(0,1fr) 26px}}
+.ad-superior,.ad-inferior{height:122px;overflow:hidden}
+.ad-superior img,.ad-inferior img{max-height:90px;object-fit:contain}
+@media(max-width:800px){.tabs{top:0}.top:has(~main .tabs){position:relative}.row .st b{font-size:.67rem}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;scroll-behavior:auto!important;transition:none!important}}

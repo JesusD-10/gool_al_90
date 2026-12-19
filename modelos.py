@@ -155,6 +155,42 @@ def metricas(P, y):
             "brier": float(((P - Y) ** 2).sum(axis=1).mean()) if len(y) else None}
 
 
+def combinar_1x2(probabilidades):
+    return .95 * probabilidades["logistic"] + .05 * probabilidades["elo"]
+
+
+def fiabilidad(probabilidades, clases):
+    p = np.asarray(probabilidades)
+    observados = np.eye(3)[clases]
+    grupos = np.minimum(9, (10 * p).astype(int))
+    deciles = []
+    for i in range(10):
+        mascara = grupos == i
+        n = int(mascara.sum())
+        deciles.append(dict(decil=i+1, n=n, mean=float(p[mascara].mean()) if n else None,
+                            frequency=float(observados[mascara].mean()) if n else None))
+    return deciles
+
+
+class MercadosDirectos:
+    """Regresiones para O2,5 y BTTS con imputación ajustada en el bloque anterior."""
+    def fit(self, x, goles):
+        self.media = np.nansum(x, axis=0) / np.maximum(1, np.isfinite(x).sum(axis=0))
+        x = np.where(np.isfinite(x), x, self.media)
+        objetivos = {"over25": goles.sum(axis=1) > 2, "btts": goles.min(axis=1) > 0}
+        self.modelos = {k: LogisticaMultinomial(epocas=85, l2=.007).fit(x, y.astype(int))
+                        for k, y in objetivos.items()}
+        return self
+
+    def predecir(self, x):
+        x = np.where(np.isfinite(x), x, self.media)
+        pred = {}
+        for k, modelo in self.modelos.items():
+            p = modelo.predict_proba(x)[:, :2]
+            pred[k] = p[:, 1] / p.sum(axis=1)
+        return pred
+
+
 def _poisson_pmf(lam, n=GOLES_MAX):
     k = np.arange(n)
     return np.exp(-lam + k * math.log(max(lam, 1e-9)) - np.array([math.lgamma(i + 1) for i in k]))

@@ -1,10 +1,21 @@
 {% extends "base.html" %}
+{% macro curva(deciles, titulo) %}
+{% set puntos=deciles|selectattr('n')|list %}
+{% if puntos %}<figure><figcaption>{{ titulo }}</figcaption>
+<svg class="fiabilidad" viewBox="0 0 290 216" role="img" aria-label="{{ titulo }}. Eje horizontal: probabilidad media. Eje vertical: frecuencia real.">
+  <path d="M39 12V176H263 M39 176L263 12" fill="none" stroke="#888893" stroke-width="1"/>
+  <g fill="#c9c9d0" font-size="11"><text x="4" y="18">100 %</text><text x="16" y="180">0 %</text><text x="39" y="192">0 %</text><text x="232" y="192">100 %</text><text x="85" y="209">Probabilidad estimada</text></g>
+  <polyline fill="none" stroke="#ff776c" stroke-width="2" points="{% for c in puntos %}{{ 39+224*c.mean }},{{ 176-164*c.frequency }} {% endfor %}"/>
+  {% for c in puntos %}<circle cx="{{ 39+224*c.mean }}" cy="{{ 176-164*c.frequency }}" r="3" fill="#fff"><title>{{ c.mean|pct(1) }} estimado · {{ c.frequency|pct(1) }} observado · {{ c.n }} estimaciones</title></circle>{% endfor %}
+</svg></figure>{% endif %}
+{% endmacro %}
 {% block title %}Modelos de predicción{% endblock %}
 {% block main %}
 {% set md = meta.models %}
 <section class="hero" style="padding-bottom:20px"><p class="eyebrow">Metodología</p><h1 style="font-size:2rem">Modelos de predicción</h1>
-<p class="muted" style="max-width:780px;margin-top:8px">Cuando hay historial suficiente, cinco modelos estiman las probabilidades de victoria local, empate y victoria visitante. Una red neuronal combina sus pronósticos con datos previos de los equipos para obtener la estimación final.</p></section>
+<p class="muted" style="max-width:780px;margin-top:8px">{% if md.finalModel == 'weighted' %}El 1X2 combina la regresión logística (95 %) y Elo (5 %). La prueba por meses favoreció esta combinación en log-loss y Brier. La red neuronal sigue disponible como referencia.{% else %}La red neuronal combina las predicciones de los modelos base para estimar el 1X2.{% endif %}</p></section>
 <div class="tabbody">
+{% if md.version %}<p class="version">Versión del modelo <code>{{ md.version }}</code></p>{% endif %}
 <section class="panel pad"><div class="kpis">
   <div><span>Partidos de entrenamiento</span><strong>{{ '{:,}'.format(md.trainingMatches).replace(',', '.') }}</strong></div>
   <div><span>Partidos para la red neuronal</span><strong>{{ '{:,}'.format(md.stackingMatches).replace(',', '.') }}</strong></div>
@@ -16,18 +27,21 @@
 <section class="panel"><div class="lg">Rendimiento</div>
 <table><thead><tr><th>Modelo</th><th class="n">Acierto en validación</th><th class="n">Log loss en validación</th><th class="n">Acierto en el catálogo</th><th class="n">Log loss en el catálogo</th><th class="n">Partidos del catálogo evaluados</th></tr></thead><tbody>
 {% for k, d in md.descriptions.items() %}{% set v, l = md.evaluation.get(k), md.reconstruction.get(k) if md.reconstruction is defined else md.live.get(k) %}
-<tr class="{{ 'hl' if k == 'neural' }}"><td><b>{{ d.name }}</b><br><span class="muted small">{{ d.description }}</span></td>
+<tr class="{{ 'hl' if k == md.get('finalModel','neural') }}"><td><b>{{ d.name }}</b><br><span class="muted small">{{ d.description }}</span></td>
 <td class="n">{{ v.accuracy|pct(1) if v else '–' }}</td><td class="n">{{ v.logLoss|num(3) if v else '–' }}</td>
 <td class="n">{{ l.accuracy|pct(1) if l else '–' }}</td><td class="n">{{ l.logLoss|num(3) if l else '–' }}</td><td class="n">{{ l.n if l else '–' }}</td></tr>{% endfor %}
 </tbody></table>
 <p class="muted small pad">La validación mide el acierto en {{ md.evaluation.neural.n }} partidos reservados del {{ md.evaluationPeriod[0]|fecha }} al {{ md.evaluationPeriod[1]|fecha }}. Después de la prueba se volvió a entrenar la red con todo el historial anterior al corte mensual. Las columnas del catálogo comparan sus pronósticos reconstruidos con los marcadores finales. Cada modelo se evalúa en los encuentros para los que tiene datos. Un log loss menor indica mejores probabilidades. Asignar un tercio a cada resultado da 1,099.</p></section>
 
 {% if md.calibration is defined %}
+{% if md.validationCalibration %}<section class="panel pad"><h2>Fiabilidad en validación temporal</h2>
+{{ curva(md.validationCalibration, 'Frecuencia observada frente a probabilidad estimada por decil') }}
+<p class="small muted">La diagonal representa calibración perfecta. Cada partido aporta tres estimaciones al gráfico.</p></section>{% endif %}
 <section class="panel pad"><h2>Pronósticos publicados antes del inicio</h2>
-{% set vivo = md.get('published', md.live).get('neural') %}
+{% set publicadas = md.get('published', md.live) %}{% set vivo = publicadas.get('final', publicadas.get('neural')) %}
 {% if vivo %}<p>{{ vivo.n }} partidos · Brier {{ vivo.brier|num(3) }} · Acierto {{ vivo.accuracy|pct(1) }}</p>{% else %}<p>Aún no hay pronósticos publicados con resultado final.</p>{% endif %}
 <table><caption>Calibración 1X2 por deciles</caption><tr><th>Intervalo</th><th>Estimaciones</th><th>Probabilidad media</th><th>Frecuencia real</th></tr>
-{% for c in md.calibration %}<tr><td>{{ (c.decil-1)*10 }}–{{ c.decil*10 }} %</td><td>{{ c.n }}</td><td>{{ c.mean|pct(1) }}</td><td>{{ c.frequency|pct(1) }}</td></tr>{% endfor %}</table>
+{% for c in md.calibration %}<tr><td>{{ (c.decil-1)*10 }}–{{ c.decil*10 }} %</td><td>{{ c.n }}</td><td>{{ c.mean|pct(1) }}</td><td>{{ c.frequency|pct(1) }}</td></tr>{% endfor %}</table>{{ curva(md.calibration, 'Fiabilidad de los pronósticos publicados') }}
 <h3>Registro de selecciones liquidadas</h3><form><label>Competición <select name="liga"><option value="">Todas</option>{% for l in md.selections|map(attribute='league')|unique %}<option {{ 'selected' if request.args.liga == l }}>{{ l }}</option>{% endfor %}</select></label>
 <label>Mes <input type="month" name="mes" value="{{ request.args.get('mes','') }}"></label><button>Filtrar</button></form>
 <table><tr><th>Fecha</th><th>Partido</th><th>Selección</th><th>Resultado</th><th>Ganancia por unidad</th></tr>{% for r in md.selections if (not request.args.liga or request.args.liga==r.league) and (not request.args.mes or request.args.mes==r.date[:7]) %}<tr><td>{{ r.date }}</td><td>{{ r.match }}</td><td>{{ r.pick }}</td><td>{{ 'Pendiente' if r.won is none else 'Acierto' if r.won else 'Fallo' }}</td><td>{{ r.profit|num(2) }}</td></tr>{% endfor %}</table></section>
@@ -43,9 +57,9 @@
 
 <div class="grid2">
 <section class="panel pad"><p class="eyebrow">Mercados</p><ul class="factors small">
-  <li><b>1X2 y doble oportunidad:</b> red neuronal final.</li>
+  <li>El 1X2 usa el modelo final de cada bloque. La doble oportunidad de la matriz suma marcadores compatibles.</li>
   <li><b>Marcador exacto, goles totales, ambos anotan y goles por equipo:</b> matriz de Dixon-Coles con los goles esperados de cada equipo.</li>
-  <li><b>Remates, remates al arco, córners y tarjetas:</b> media móvil de lo que cada equipo produce y concede, con distribución de Poisson.</li></ul></section>
+  <li>Córners y tarjetas usan binomial negativa cuando hay sobredispersión. Remates y remates al arco usan Poisson.</li></ul></section>
 <section class="panel pad"><p class="eyebrow">Stake</p><ul class="factors small">
   <li>Con cuota prepartido (1X2, goles, ambos anotan, córners o tarjetas) y ventaja de entre 3 % y 35 %: un cuarto del criterio de Kelly sobre la selección de mayor ventaja, de 1 a 3 unidades (1 unidad = 1 % del banco). El tope es bajo porque las selecciones con ventaja todavía no han rendido en partidos jugados (tabla de arriba). Las ventajas mayores al 35 % se descartan porque suelen ser errores del modelo.</li>
   <li>Sin cuota o sin ventaja: la selección más probable que paga al menos 1,25, con stake conservador de 1 a 3.</li>

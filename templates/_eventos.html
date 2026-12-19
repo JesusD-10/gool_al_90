@@ -1,9 +1,9 @@
-{% set iconos = {'Goal': '⚽', 'Card': '🟨', 'subst': '🔁', 'Var': '📺'} %}
+{% set trazos = {'Goal': 'M12 2a10 10 0 1 0 .1 0z M12 7l5 4-2 6H9l-2-6z', 'Card': 'M6 3h12v18H6z', 'subst': 'M3 7h17l-4-4 M21 17H4l4 4', 'Var': 'M2 4h20v13H2z M8 21h8 M12 17v4'} %}
 {% if m.events %}
 <section class="panel"><div class="lg">Línea de tiempo</div>
 <ol class="timeline">{% for ev in m.events %}
   <li class="{{ ev.team }}"><span class="min">{{ ev.minute }}'{% if ev.extra %}+{{ ev.extra }}{% endif %}</span>
-  <span class="ico" aria-hidden="true">{% if ev.type == 'Card' and 'Red' in (ev.detail or '') %}🟥{% else %}{{ iconos.get(ev.type, '•') }}{% endif %}</span>
+  <svg class="icono" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><path d="{{ trazos.get(ev.type,'M8 12h8') }}"/></svg>
   <span><b>{{ ev.player or '' }}</b>
   {% if ev.type == 'Goal' %} · {{ {'Normal Goal': 'Gol', 'Own Goal': 'Gol en propia puerta', 'Penalty': 'Gol de penal', 'Missed Penalty': 'Penal fallado'}.get(ev.detail, ev.detail) }}{% if ev.assist %} <small class="muted">(asistencia: {{ ev.assist }})</small>{% endif %}
   {% elif ev.type == 'Card' %} · {{ 'Tarjeta roja' if 'Red' in (ev.detail or '') else 'Tarjeta amarilla' }}
@@ -16,7 +16,9 @@
 {% if m.lineups %}
 <div class="grid2">{% for lado in ['home', 'away'] %}{% set l = m.lineups[lado] %}{% if l %}
   <section class="panel"><div class="lg">{{ m[lado] }} <span>· {{ l.formation or 'formación no disponible' }}</span></div>
-    <div class="pad"><p class="eyebrow">Titulares</p><ul class="alineacion">{% for j in l.startXI %}<li><b>{{ j.number or '' }}</b> {{ j.name }} <small class="muted">{{ j.pos or '' }}</small></li>{% endfor %}</ul>
+    <div class="pad"><p class="eyebrow">Titulares</p>
+    {% if l.startXI %}<div class="campo" aria-label="Titulares por posición">{% for pos,nombre in [('G','Portería'),('D','Defensa'),('M','Mediocampo'),('F','Ataque')] %}{% set jugadores=l.startXI|selectattr('pos','equalto',pos)|list %}{% if jugadores %}<div class="linea-campo" aria-label="{{ nombre }}">{% for j in jugadores %}<span><b>{{ j.number or '·' }}</b>{{ j.name }}</span>{% endfor %}</div>{% endif %}{% endfor %}</div>
+    {% for j in l.startXI if j.pos not in ['G','D','M','F'] %}<p>{{ j.number or '' }} {{ j.name }} · Posición sin confirmar</p>{% endfor %}{% endif %}
     {% if l.substitutes %}<p class="eyebrow" style="margin-top:10px">Suplentes</p><ul class="alineacion muted">{% for j in l.substitutes %}<li><b>{{ j.number or '' }}</b> {{ j.name }}</li>{% endfor %}</ul>{% endif %}
     {% if l.coach %}<p class="muted small" style="margin-top:8px">Entrenador: {{ l.coach }}</p>{% endif %}</div></section>
 {% endif %}{% endfor %}</div>

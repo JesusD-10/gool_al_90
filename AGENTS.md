@@ -63,7 +63,7 @@ python app.py                                              # http://127.0.0.1:80
 
 ## Reglas que no se rompen
 
-1. **Sin fuga de datos.** Todo lo que se muestra o se usa para predecir un partido (forma, H2H, estadísticas, clasificación, noticias, cuotas, Elo) debe ser anterior a su fecha. Los parámetros de los modelos se ajustan con partidos anteriores al primer partido del catálogo.
+1. **Sin fuga de datos.** La forma, el H2H, los promedios, la clasificación y el Elo usan días anteriores al partido. Noticias y cuotas requieren una observación anterior al inicio. Cada bloque mensual entrena con partidos anteriores al primer día del bloque. Los eventos, el marcador y las estadísticas reales del encuentro se muestran aparte. Los pronósticos publicados antes del inicio conservan sus probabilidades y versión.
 2. **Secretos.** Las claves de `.env` (PostgreSQL, API-Football, The Odds API, Sportmonks, football-data, Telegram, OpenAI) se usan solo en el servidor. Nunca se imprimen, se registran en logs ni se suben a Git. Lo mismo vale para `privado/`.
 3. **Identidad visual negra y roja.** Fondo negro `#0a0a0b`, paneles `#141416`, acento rojo `#e10600` o `#ff2b20`, texto claro. Las probabilidades siempre llevan porcentaje y etiqueta, sin depender solo del color.
 4. **Contenido Pro.** Con `GOOL_PRO_PAGO=1`, el análisis de los modelos queda solo para Pro: probabilidades, red neuronal, mercados, stake y explicación. Lo gratuito es la jornada, el H2H, la forma, las estadísticas, la clasificación y las noticias. Sin esa variable, todo es gratuito (fase de lanzamiento). La regla vive en `nucleo.analisis_visible`.
@@ -78,13 +78,15 @@ Hay cinco modelos base y una red que combina sus predicciones:
 - Dixon-Coles (rho ajustado por máxima verosimilitud);
 - regresión logística multinomial;
 - Bayes ingenuo gaussiano;
-- red neuronal de apilamiento (MLP 16-8 con parada temprana), que da la probabilidad final 1X2.
+- red neuronal de apilamiento (MLP 16-8 con parada temprana), conservada para comparar con el ensamble.
+
+Desde el corte de julio de 2026, el pronóstico 1X2 combina 95 % de logística y 5 % de Elo. Las publicaciones anteriores conservan el modelo original. El banco temporal, las configuraciones y las decisiones de las rondas están en `experimentos/`.
 
 Además se muestran, sin entrar en la red, el mercado (cuotas sin margen) y el modelo operativo archivado de SportsData.
 
 Los mercados secundarios se calculan así:
-- marcador exacto, goles y ambos anotan: matriz de Dixon-Coles;
-- remates, remates al arco, córners y tarjetas: Poisson sobre las medias que cada equipo produce y concede.
+- La matriz de Dixon-Coles estima marcadores, goles y ambos anotan. La ficha añade dos logísticas directas para más de 2,5 goles y ambos anotan, ajustadas con los 365 días anteriores.
+- Para córners y tarjetas se estima la dispersión del último año y se usa binomial negativa si es positiva. Los remates y remates al arco usan Poisson.
 
 El stake sale de un cuarto de Kelly sobre la selección con más ventaja (entre 3 % y 35 %) frente a la mejor cuota prepartido. Las cuotas cubren 1X2 (`operational_odds_snapshots`) y goles, ambos anotan, córners y tarjetas (`api_football_odds`, enlazada por `af-<fixture>`). Si no hay ventaja, es un stake de confianza de 1 a 3.
 
@@ -99,7 +101,13 @@ En el catálogo del 8 de diciembre, esas selecciones con ventaja **no han rendid
 - Para probar sin tocar las cuentas reales, usa `GOOL_DATA` con una carpeta temporal.
 - Actualiza este archivo, `README.md` y `API.md` cuando cambien.
 
-## Catálogo activo verificado el 12 de diciembre de 2026
+## Catálogo con corte al 18 de diciembre de 2026
+
+PostgreSQL de solo lectura, el respaldo verificado del 14 y `vivo.sqlite` reúnen 1.804 partidos de 27 ligas y 489 equipos. Hay 1.317 resultados hasta el 14 de diciembre, 782 fichas terminadas con estadísticas y 85 partidos anteriores al corte sin marcador. El bloque de diciembre registró 51,50 % de acierto, 1,00788 de log-loss y 0,60161 de Brier en 2.775 partidos. La reconstrucción dio 51,76 %, 1,00334 y 0,59743 en 1.306. Siete publicaciones prepartido tenían resultado. La agenda externa quedó pendiente por falta de conexión.
+
+El actualizador admite una ejecución a la vez y registra inicio, límite, resultado y duración de cada paso. El colector respeta 100 llamadas diarias de API-Football y espacia las consultas a cada proveedor. Las pausas se hacen fuera de la transacción de SQLite.
+
+## Catálogo del 12 de diciembre de 2026
 
 Se combinaron PostgreSQL, el respaldo firmado del 8 de diciembre y la base local `vivo.sqlite`. La agenda reúne 1.737 partidos de 25 competiciones y 450 equipos. Todos tienen ambos clubes y la competición identificados. Hay 1.221 marcadores finales, incluidos 94 recuperados del histórico del respaldo. Quedan 90 partidos pasados en estado pendiente y 11 encuentros con historial insuficiente para publicar pronóstico.
 

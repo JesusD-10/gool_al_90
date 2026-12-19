@@ -258,6 +258,7 @@ def partido(c, match_id, visible=True):
     d["played"] = d["status"] in ("finished", "in_progress")
     d["news"] = noticias_partido(d)
     d["analysis"] = detalle["analysis"] if visible else None
+    d["eloHistory"] = detalle.get("eloHistory") if visible and tiene else None
     d["analysisLocked"] = tiene and not visible
     tabla = detalle.get("standings")
     d["standings"] = None

@@ -240,22 +240,26 @@ def settings():
 def home():
     dias = catalogo.dias()
     day = request.args.get("fecha", catalogo.dia_por_defecto())
+    try:
+        day = date.fromisoformat(day).isoformat()
+    except (TypeError, ValueError):
+        abort(400)
     estado = request.args.get("estado", "")
     liga = request.args.get("liga", "")
     solicitado = day
     if day not in dias:
         day = next((d for d in dias if d > day), day)
     datos = catalogo.jornada(cat(), day, liga or None, estado or None, request.args.get("q", ""), g.visible)
-    destacados = sorted((p for p in datos["matches"] if p["stake"] is not None),
-                        key=lambda p: -p["stake"])[:3]
-    datos["matches"] = [p for p in datos["matches"] if p not in destacados]
+    hoy = datetime.now(LIMA).date()
+    atajos = [(nombre, (hoy + timedelta(days=delta)).isoformat())
+              for nombre, delta in (("Ayer", -1), ("Hoy", 0), ("Mañana", 1))]
     i = next((n for n, x in enumerate(dias) if x >= day), len(dias) - 1) if dias else 0
     tira = dias[max(0, i - 3):i + 4]
     anterior = next((x for x in reversed(dias) if x < day), None)
     siguiente = next((x for x in dias if x > day), None)
     return render_template("home.html", day=day, solicitado=solicitado, tira=tira, anterior=anterior, siguiente=siguiente,
-                           datos=datos, destacados=destacados, estado=estado, liga=liga, q=request.args.get("q", ""),
-                           meta=catalogo.meta(), hoy=datetime.now(LIMA).date().isoformat())
+                           datos=datos, atajos=atajos, estado=estado, liga=liga, q=request.args.get("q", ""),
+                           meta=catalogo.meta(), hoy=hoy.isoformat())
 
 
 @app.get("/partido/<match_id>")

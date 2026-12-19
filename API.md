@@ -99,8 +99,9 @@ Incluye todos los campos de la jornada y además:
 - `lineups`: `null` o `home`/`away` con `formation`, `coach`, `startXI` y `substitutes` (cada jugador con `name`, `number` y `pos`).
 - `analystPick` y `analystPickLocked`: selección manual del analista.
 - `analysis`, o `null` con `analysisLocked: true` si el usuario no es Pro y el cobro está activo:
-  - `final`: probabilidad 1X2 de la red neuronal.
-  - `models`: lista de modelos, cada uno con `id`, `name`, `description` y `probs`. Los IDs son `elo`, `poisson`, `dixonColes`, `logistic`, `bayes`, `neural`, `market` y `operational`.
+  - `final` contiene las probabilidades 1X2 del pronóstico, con las claves habituales. El campo opcional `finalModel` identifica `weighted` (95 % logística y 5 % Elo) o `neural`. Las publicaciones antiguas pueden omitir el identificador.
+  - `models` conserva los IDs `elo`, `poisson`, `dixonColes`, `logistic`, `bayes`, `neural`, `market` y `operational` cuando están disponibles. Los bloques nuevos añaden `weighted`. Cada entrada lleva `id`, `name`, `description` y `probs`.
+  - `directMarkets` puede contener `over25` y `btts`, probabilidades entre 0 y 1 de las regresiones directas. El objeto `goals` conserva las estimaciones de la matriz de marcadores.
   - `goals`: `1x2`, `doubleChance`, `overUnder` (líneas 0,5 a 4,5), `btts`, `homeGoals`, `awayGoals`, `topScores` y `matrix` (marcadores de 6×6).
   - `stats`: para `shots`, `sot`, `corners` y `cards`, los valores esperados por equipo y `lines` con `over` y `under`.
   - `stake`: `market`, `probability`, `fairOdds`, `odds`, `edge`, `stake` (de 1 a 3), `method` (`kelly` o `confianza`), `family` (con `kelly`: `1x2`, `goals`, `btts`, `corners` o `cards`) y `note`.
@@ -109,6 +110,10 @@ Incluye todos los campos de la jornada y además:
   - `expectedGoals`, `elo`, `market` y `agreement`.
 
 ## Contenido Pro
+
+La ficha añade `eloHistory` con `home` y `away`, listas cronológicas de registros `{date, rating}` anteriores a la fecha del partido. El campo vale `null` si falta historial de análisis o el usuario carece de acceso.
+
+`GET /api/v1/modelos` expone la versión del bloque en `version`, su pronóstico principal en `finalModel` y su fiabilidad temporal en `validationCalibration`. Cada decil lleva `decil`, `n`, `mean` y `frequency`. Un decil vacío tiene medias nulas. `evaluation` recoge la prueba temporal del bloque, `reconstruction` y su alias histórico `live` recogen el catálogo reconstruido, y `published.final` mide solo pronósticos publicados antes del inicio con resultado conocido. `calibration` corresponde a estas publicaciones. En el corte del 18 de diciembre las tres muestras tienen respectivamente 2.775, 1.306 y 7 partidos. `valueBets[mercado].roi` es el rendimiento plano por unidad y `n` cuenta selecciones liquidadas.
 
 Con `GOOL_PRO_PAGO=1`, la API trata así a un usuario sin Pro:
 - En la jornada, `final`, `pick` y `stake` llegan como `null`; `hasAnalysis` indica si existe un análisis.

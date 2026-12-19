@@ -29,11 +29,12 @@
 {# ------------------------------------------------------------ RESUMEN #}
 {% if tab == 'resumen' %}
   {% if a %}{% set mx = [a.final.home, a.final.draw, a.final.away]|max %}
-  <section class="panel pad"><p class="eyebrow">Probabilidad final · red neuronal</p>
-    <div class="big3">{% for k in ['home','draw','away'] %}<div class="{{ 'top' if a.final[k] == mx }}"><span>{{ etiquetas[k] }}</span><strong>{{ a.final[k]|pct }}</strong></div>{% endfor %}</div>
+  <section class="panel pad"><p class="eyebrow">Probabilidad final · {{ 'Logística y Elo' if a.finalModel == 'weighted' else 'Red neuronal' }}</p>
+    <div class="bar3">{% for k in ['home','draw','away'] %}{{ barra(etiquetas[k], a.final[k], a.final[k] == mx) }}{% endfor %}</div>
+    {% if a.goals.topScores %}<p class="marcador-probable">Marcador más probable <strong>{{ a.goals.topScores[0].score }}</strong> <span>{{ a.goals.topScores[0].p|pct(1) }}</span></p>{% endif %}
   </section>
   <section class="stakebox" style="margin-bottom:14px"><div class="u">{{ a.stake.stake }}<small>STAKE</small></div>
-    <div><p class="eyebrow">Selección del modelo</p><h3>{{ a.stake.market }}</h3>
+    <div><p class="eyebrow">Selección del modelo · Baja confianza</p><h3>{{ a.stake.market }}</h3>
     </div></section>
   {% elif m.analysisLocked %}{{ bloqueado() }}{% else %}{{ sin_analisis() }}{% endif %}
   {% if pick or locked %}<section class="panel pad"><p class="eyebrow">Selección del analista</p>{% if locked %}<p>Pronóstico disponible con Pro.</p>{% else %}<h3>{{ pick.mercado }}</h3><p class="muted">Stake {{ pick.stake }}/10</p><p>{{ pick.motivo }}</p>{% endif %}</section>{% endif %}
@@ -69,13 +70,13 @@
   <section class="panel"><div class="lg">Probabilidades por modelo (1X2)</div>
     <table><thead><tr><th>Modelo</th><th class="n">{{ m.home }}</th><th class="n">Empate</th><th class="n">{{ m.away }}</th></tr></thead><tbody>
     {% for x in a.models %}{% set mx = [x.probs.home, x.probs.draw, x.probs.away]|max %}
-    <tr class="{{ 'hl' if x.id == 'neural' }}"><td><b>{{ x.name }}</b><br><span class="muted small">{{ x.description }}</span></td>
+    <tr class="{{ 'hl' if x.id == a.get('finalModel','neural') }}"><td><b>{{ x.name }}</b><br><span class="muted small">{{ x.description }}</span></td>
     {% for k in ['home','draw','away'] %}<td class="n {{ 'best' if x.probs[k] == mx }}">{{ x.probs[k]|pct(1) }}</td>{% endfor %}</tr>{% endfor %}
     </tbody></table></section>
   <h2 class="subtitulo" id="stake">{{ icono("ia") }} Stake <small class="pro">PRO</small></h2>
   <div class="grid2">
     <section class="stakebox"><div class="u">{{ a.stake.stake }}<small>STAKE</small></div>
-      <div><p class="eyebrow">Stake sugerido</p><h3>{{ a.stake.market }}</h3><p class="muted small">{{ a.stake.note }}</p>
+      <div><p class="eyebrow">Stake sugerido · Baja confianza</p><h3>{{ a.stake.market }}</h3><p class="muted small">{{ a.stake.note }} El rendimiento varía entre meses y el historial no acredita una ventaja estable.</p>
       <p class="small" style="margin-top:6px">Probabilidad {{ a.stake.probability|pct(1) }} · cuota justa {{ a.stake.fairOdds|num(2) }}{% if a.stake.odds %} · cuota {{ a.stake.odds|num(2) }} · ventaja {{ a.stake.edge|pct(1) }}{% endif %}</p></div></section>
     <section class="panel pad"><p class="eyebrow">Indicadores del modelo</p>
       <div class="kpis" style="grid-template-columns:repeat(2,1fr)">
@@ -87,6 +88,9 @@
   </div>
   <h2 class="subtitulo" id="probabilidades">{{ icono("ia") }} Probabilidades de goles <small class="pro">PRO</small></h2>
   {% set gl = a.goals %}
+  {% if a.directMarkets %}<section class="panel pad"><h3>Modelos directos de goles</h3>
+  {{ barra('Más de 2,5 goles',a.directMarkets.over25) }}{{ barra('Ambos anotan',a.directMarkets.btts) }}
+  <p class="muted small">Cada regresión estima un mercado con los partidos de los doce meses anteriores al corte. Las tablas de marcadores y el cálculo de ventaja usan Dixon-Coles.</p></section>{% endif %}
   <div class="grid2">
     <section class="panel pad"><p class="eyebrow">Resultado (1X2) y doble oportunidad</p><div class="bar3">
       {% set mx = [a.final.home, a.final.draw, a.final.away]|max %}
@@ -139,6 +143,10 @@
 
 {# ------------------------------------------------------------ FORMA #}
 {% elif tab == 'forma' %}
+  {% if m.eloHistory %}<section class="panel pad"><h2>Evolución del Elo</h2><p class="muted small">Últimos partidos anteriores al encuentro, del más antiguo al más reciente.</p>
+  {% set puntos=m.eloHistory.home + m.eloHistory.away %}{% if puntos %}{% set minimo=puntos|map(attribute='rating')|min %}{% set rango=[1,(puntos|map(attribute='rating')|max)-minimo]|max %}
+  <div class="grid2">{% for lado in ['home','away'] %}{% set serie=m.eloHistory[lado] %}{% if serie %}<figure class="elo"><figcaption>{{ m[lado] }} · <b>{{ serie[-1].rating }}</b></figcaption>
+  <svg viewBox="0 0 200 48" role="img" aria-label="Elo de {{ m[lado] }}, de {{ serie[0].rating }} a {{ serie[-1].rating }}"><polyline points="{% for p in serie %}{{ 3+194*loop.index0/([serie|length-1,1]|max) }},{{ 44-40*(p.rating-minimo)/rango }} {% endfor %}"/></svg></figure>{% endif %}{% endfor %}</div>{% endif %}</section>{% endif %}
   <div class="grid2">
     <section class="panel"><div class="lg">{{ m.home }} <span>· últimos {{ m.form.home|length }}</span></div>{{ tabla_forma(m.form.home) }}</section>
     <section class="panel"><div class="lg">{{ m.away }} <span>· últimos {{ m.form.away|length }}</span></div>{{ tabla_forma(m.form.away) }}</section>

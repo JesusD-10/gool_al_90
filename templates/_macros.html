@@ -10,8 +10,8 @@
 
 {% macro fila(p) -%}
 {% set fin = p.status == 'finished' and p.homeGoals is not none and p.awayGoals is not none %}
-<a class="row" href="/partido/{{ p.id }}">
-  <span class="st{{ ' live' if p.status == 'in_progress' }}">{% if fin %}<b>Fin</b>{% else %}<b>{{ p.kickoff|hora or '—' }}</b>{% endif %}{% if p.status not in ['finished','scheduled'] %}{{ p.statusLabel }}{% endif %}</span>
+<a class="row" href="/partido/{{ p.id }}" data-analisis="{{ 1 if p.hasAnalysis else 0 }}">
+  <span class="st{{ ' live' if p.status == 'in_progress' }}">{% if fin %}<b>Finalizado</b>{% else %}<b>{{ p.kickoff|hora or '—' }}</b>{{ 'Por jugar' if p.status=='scheduled' else p.statusLabel }}{% endif %}</span>
   <span class="teams">
     <span class="{{ 'w' if fin and p.homeGoals > p.awayGoals }}">{{ logo(p.homeLogo, false, p.home) }}{{ p.home }}</span>
     <span class="{{ 'w' if fin and p.awayGoals > p.homeGoals }}">{{ logo(p.awayLogo, false, p.away) }}{{ p.away }}</span>
@@ -30,7 +30,7 @@
 {%- endmacro %}
 
 {% macro racha(filas, n=5) -%}
-<span class="streak">{% for r in filas[:n] %}<span class="res {{ r.result }}" title="{{ r.date }} · {{ r.home }} {{ r.homeGoals }}-{{ r.awayGoals }} {{ r.away }}">{{ r.result }}</span>{% endfor %}</span>
+<span class="streak">{% for r in filas[:n] %}<span class="res {{ r.result }}" title="{{ r.date }} · {{ r.home }} {{ r.homeGoals }}-{{ r.awayGoals }} {{ r.away }}" aria-label="{{ {'G':'Victoria','E':'Empate','P':'Derrota'}.get(r.result,'') }}">{{ {'G':'V','P':'D'}.get(r.result,r.result) }}</span>{% endfor %}</span>
 {%- endmacro %}
 
 {% macro tabla_forma(filas, foco=none) -%}
@@ -44,11 +44,12 @@
 {% for grupo, rows in filas|groupby('group') %}
 {% if grupo %}<div class="lg">{{ grupo }}</div>{% endif %}
 <table><thead><tr><th class="n">#</th><th>Equipo</th><th class="n">PJ</th><th class="n">G</th><th class="n">E</th><th class="n">P</th><th class="n">GF</th><th class="n">GC</th><th class="n">DG</th><th class="n">Pts</th><th>Forma</th></tr></thead><tbody>
-{% for r in rows|sort(attribute='position') %}<tr class="{{ 'hl' if r.teamId in resaltar }}"><td class="n">{{ r.position }}</td><td>{{ logo(r.logo, false, r.team) }} <a href="/equipo/{{ r.teamId }}">{{ r.team }}</a></td>
+{% for r in rows|sort(attribute='position') %}<tr class="{{ 'hl' if r.teamId in resaltar }}"><td class="n {{ 'lider' if r.position==1 else 'ultimo' if r.position==rows|length else '' }}">{{ r.position }}</td><td>{{ logo(r.logo, false, r.team) }} <a href="/equipo/{{ r.teamId }}">{{ r.team }}</a></td>
 <td class="n">{{ r.played }}</td><td class="n">{{ r.won }}</td><td class="n">{{ r.drawn }}</td><td class="n">{{ r.lost }}</td><td class="n">{{ r.goalsFor }}</td><td class="n">{{ r.goalsAgainst }}</td><td class="n">{{ r.goalDiff }}</td><td class="n best">{{ r.points }}</td>
 <td><span class="streak">{% for c in (r.form or '') %}<span class="res {{ c }}">{{ c }}</span>{% endfor %}</span></td></tr>{% endfor %}
 </tbody></table>
 {% endfor %}
+<p class="leyenda"><span class="lider">Primer puesto</span><span class="ultimo">Último puesto</span></p>
 {%- endmacro %}
 
 

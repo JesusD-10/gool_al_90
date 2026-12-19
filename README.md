@@ -51,16 +51,30 @@ Cada partido se analiza solo con información anterior a su fecha. Los modelos s
 - Dixon-Coles;
 - regresión logística;
 - Bayes ingenuo;
-- una red neuronal que los combina y da la probabilidad final.
+- una red neuronal de apilamiento que sirve de referencia.
 
-Los mercados de goles, marcador exacto, ambos anotan, remates, remates al arco, córners y tarjetas salen de Dixon-Coles y de modelos de Poisson. Cuando hay cuotas prepartido, cada ficha muestra la ventaja de cada selección y el stake usa la de mayor ventaja. La metodología y el rendimiento, incluido cuánto habrían ganado o perdido esas selecciones, se ven en `/modelos`.
+El 1X2 activo combina 95 % de logística y 5 % de Elo desde el corte de julio de 2026. Cada corte mensual usa el histórico anterior. Las publicaciones anteriores al inicio se conservan con su versión. Dixon-Coles da el marcador y los mercados derivados de goles. Dos logísticas directas estiman además más de 2,5 goles y ambos anotan. Los remates se modelan con Poisson, y los córners y tarjetas admiten sobredispersión estimada con el año anterior.
+
+La ficha explica la selección, la cuota y la ventaja si está disponible. La confianza es baja y el stake máximo es de tres unidades. El ROI por mercado y las curvas de calibración se consultan en `/modelos`.
+
+### Reproducir el entrenamiento
+
+Desde la raíz, con NumPy instalado y el histórico SQLite firmado disponible, ejecuta el banco y las rondas. El informe indica los cortes y los resultados por familia. Para reproducir ROI y recuentos hay que usar la misma edición del catálogo.
+
+```powershell
+python -X utf8 experimentos/correr.py --exp todos
+1..5 | ForEach-Object { python -X utf8 experimentos/rondas.py --ronda $_ --catalogo catalogo.sqlite }
+python -X utf8 -m unittest
+```
+
+El CSV recoge cada configuración, corte y muestra. Las cachés locales se guardan en `.qa-nube/experimentos/`. El generador conserva sus pesos por versión en `modelos_entrenados/`. En los 2.686 partidos reservados de abril a junio, la red y la combinación dieron log-loss 1,03656 y 1,03480, Brier 0,62283 y 0,62187, acierto 48,51 % y 48,36 %, y ECE 0,01306 y 0,00942. En el bloque de diciembre el log-loss pasó de 1,00678 a 1,00788. El [informe del ciclo](experimentos/INFORME.md) detalla ambas muestras y la cobertura de los mercados.
 
 ## Páginas
 
-- `/`: jornada por fecha, con filtros por liga, estado y equipo.
+- `/`: jornada en hora de Lima, buscador de equipos y filtros por liga, estado, favoritas del navegador y disponibilidad de pronóstico.
 - `/partido/ID`: ficha con las pestañas Resumen, Análisis IA (incluye probabilidades), H2H, Forma, Estadísticas, Clasificación y Noticias.
 - `/ligas`, `/liga/ID` y `/equipo/ID`: clasificación, resultados y próximos partidos. El selector de temporada abre el archivo de resultados completos y la posición y los promedios del equipo durante esa edición.
-- `/modelos` muestra la metodología, el tamaño de la prueba temporal reservada y el rendimiento retrospectivo en los partidos terminados del catálogo.
+- `/modelos` muestra la versión, la calibración por deciles, la prueba temporal, la reconstrucción y las publicaciones verificadas antes del inicio.
 - `/cuenta`: registro, inicio de sesión y suscripción Pro.
 
 ## API para apps móviles
