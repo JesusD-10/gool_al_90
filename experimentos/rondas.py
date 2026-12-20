@@ -266,17 +266,38 @@ def main():
     ap.add_argument("--ronda",required=True,type=int,choices=PLAN)
     ap.add_argument("--catalogo",type=Path,default=RAIZ/"catalogo.sqlite")
     ap.add_argument("--historico",type=Path,default=RAIZ/"historico.sqlite")
+    ap.add_argument("--confirmar",action="store_true",help="Contrastar el catálogo actualizado y conservar la ronda original en el CSV")
     a=ap.parse_args()
     informe=INFORME.read_text(encoding="utf8")
     if a.ronda>1 and f"## Ronda {a.ronda-1}\n" not in informe:
         ap.error("Falta el informe de la ronda anterior")
+    familia=f"ronda_{a.ronda}"
     with CSV.open(encoding="utf8") as f:
-        if not any(r["experimento"]=="ensamble" for r in csv.DictReader(f)):
-            ap.error("Falta el banco de referencia")
-    d=cargar(a.historico)
-    b=Banco(d,f"ronda_{a.ronda}")
+        filas=list(csv.DictReader(f))
+    if not any(r["experimento"]=="ensamble" for r in filas):
+        ap.error("Falta el banco de referencia")
+    b=Banco(cargar(a.historico),familia)
+    if a.confirmar:
+        originales=[r for r in filas if r["experimento"]==familia and r["fase"]=="busqueda"]
+        if not originales:
+            ap.error("Faltan los parámetros de la ronda original")
+        with closing(sqlite3.connect(a.catalogo.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+            fecha=json.loads(db.execute("select valor from meta where clave='updatedAt'").fetchone()[0])
+        b.familia=f"{familia}_confirmacion_{fecha}"
+        if a.ronda!=5:
+            reciente=datos_catalogo(a.catalogo,a.ronda)
+            for nombre,mercado in PLAN[a.ronda]:
+                mejor=min((r for r in originales if r["variante"]==nombre),key=lambda r:float(r["log_loss"]))
+                t=json.loads(mejor["parametros"])["t"]
+                s=recortar(reciente,mercado)
+                p=s[mercado] if mercado=="1x2" else binaria(s[mercado])
+                ini,fin,w,n,_=comparar(b,s,nombre,mercado,p,candidato(nombre,mercado,s,p,t),"catalogo")
+                print(nombre,t,ini["partidos"],ini["log_loss"],fin["log_loss"],w,n)
+            b.guardar()
+            return
     if a.ronda==5:
-        politicas(b,a.catalogo)
+        for nombre,mercado,base,ajuste,_ in politicas(b,a.catalogo):
+            print(nombre,mercado,base["roi"],base["n"],ajuste["roi"],ajuste["n"])
     else:
         controles=ensayar(b,datos_historicos(d,a.ronda),datos_catalogo(a.catalogo,a.ronda),a.ronda)
         for nombre,t,cs,ok in controles:

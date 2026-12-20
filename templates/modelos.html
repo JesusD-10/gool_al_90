@@ -13,7 +13,7 @@
 {% block main %}
 {% set md = meta.models %}
 <section class="hero" style="padding-bottom:20px"><p class="eyebrow">Metodología</p><h1 style="font-size:2rem">Modelos de predicción</h1>
-<p class="muted" style="max-width:780px;margin-top:8px">{% if md.finalModel == 'weighted' %}El 1X2 combina la regresión logística (95 %) y Elo (5 %). La prueba por meses favoreció esta combinación en log-loss y Brier. La red neuronal sigue disponible como referencia.{% else %}La red neuronal combina las predicciones de los modelos base para estimar el 1X2.{% endif %}</p></section>
+<p class="muted" style="max-width:780px;margin-top:8px">{% if md.finalModel == 'weighted' %}El 1X2 combina la regresión logística (95 %) y Elo (5 %). En los 2.686 partidos de abril a junio de 2026 obtuvo un log-loss de 1,035, frente al 1,037 de la red. La tabla muestra cómo rindió cada modelo en el corte más reciente.{% else %}La red neuronal combina las predicciones de los modelos base para estimar el 1X2.{% endif %}</p></section>
 <div class="tabbody">
 {% if md.version %}<p class="version">Versión del modelo <code>{{ md.version }}</code></p>{% endif %}
 <section class="panel pad"><div class="kpis">
@@ -35,6 +35,8 @@
 
 {% if md.calibration is defined %}
 {% if md.validationCalibration %}<section class="panel pad"><h2>Fiabilidad en validación temporal</h2>
+{% set e = namespace(n=0, suma=0) %}{% for c in md.validationCalibration if c.n %}{% set e.n=e.n+c.n %}{% set e.suma=e.suma+c.n*((c.mean-c.frequency)|abs) %}{% endfor %}
+{% set principal = md.evaluation.get(md.get('finalModel','neural')) %}{% if principal and e.n %}<p>Brier {{ principal.brier|num(5) }} · Error de calibración (ECE) {{ (e.suma/e.n)|num(5) }} · {{ principal.n }} partidos</p>{% endif %}
 {{ curva(md.validationCalibration, 'Frecuencia observada frente a probabilidad estimada por decil') }}
 <p class="small muted">La diagonal representa calibración perfecta. Cada partido aporta tres estimaciones al gráfico.</p></section>{% endif %}
 <section class="panel pad"><h2>Pronósticos publicados antes del inicio</h2>
@@ -58,7 +60,7 @@
 <div class="grid2">
 <section class="panel pad"><p class="eyebrow">Mercados</p><ul class="factors small">
   <li>El 1X2 usa el modelo final de cada bloque. La doble oportunidad de la matriz suma marcadores compatibles.</li>
-  <li><b>Marcador exacto, goles totales, ambos anotan y goles por equipo:</b> matriz de Dixon-Coles con los goles esperados de cada equipo.</li>
+  <li>La matriz de Dixon-Coles estima el marcador exacto, los goles por equipo, el total y ambos anotan. En los bloques recientes, la ficha añade modelos directos para más de 2,5 goles y ambos anotan.</li>
   <li>Córners y tarjetas usan binomial negativa cuando hay sobredispersión. Remates y remates al arco usan Poisson.</li></ul></section>
 <section class="panel pad"><p class="eyebrow">Stake</p><ul class="factors small">
   <li>Con cuota prepartido (1X2, goles, ambos anotan, córners o tarjetas) y ventaja de entre 3 % y 35 %: un cuarto del criterio de Kelly sobre la selección de mayor ventaja, de 1 a 3 unidades (1 unidad = 1 % del banco). El tope es bajo porque las selecciones con ventaja todavía no han rendido en partidos jugados (tabla de arriba). Las ventajas mayores al 35 % se descartan porque suelen ser errores del modelo.</li>

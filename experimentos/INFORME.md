@@ -37,7 +37,7 @@ La simulación inicial probó cinco umbrales y tres fracciones de Kelly por merc
 
 ## Operación y fuentes
 
-El catálogo de partida del 14 de diciembre contenía 1.798 partidos, 1.300 finalizados, 761 con estadísticas reales y 103 pasados aún programados o pendientes al aplicar la fecha de referencia del 18 de diciembre (86 ya etiquetados como pendientes). Su último resultado era del día 13. La red de partida registró en el bloque de diciembre 1,00678 de log-loss, 0,60168 de Brier y 50,88 % de acierto (2.775 partidos). La reconstrucción dio 0,99805, 0,59465 y 51,86 % (1.290). Los porcentajes de referencia del 12 de diciembre, 48,6 % y 52,9 %, corresponden a otra revisión del catálogo.
+El catálogo de partida del 14 de diciembre contenía 1.798 partidos, 1.300 marcados como finalizados, 1.293 con ambos goles, 761 con estadísticas reales y 103 pasados aún programados o pendientes al aplicar la fecha de referencia del 18 de diciembre (86 ya etiquetados como pendientes). Su último resultado era del día 13. La red de partida registró en el bloque de diciembre 1,00678 de log-loss, 0,60168 de Brier y 50,88 % de acierto (2.775 partidos). La reconstrucción dio 0,99805, 0,59465 y 51,86 % (1.290). Los porcentajes de referencia del 12 de diciembre, 48,6 % y 52,9 %, corresponden a otra revisión del catálogo.
 
 El 15 hubo dos inicios a las 00:24 y 00:29 sin fin registrado. SQLite registró dos llamadas de agenda de API-Football con HTTP 200 durante esas ejecuciones. El orquestador solo escribía el resultado de cada paso al terminar. La interrupción quedó en el paso de datos en vivo. La evidencia conservada no permite atribuirla con certeza a la siguiente petición, un bloqueo o una terminación externa. El Programador de tareas no devolvió la tarea bajo el nombre consultado en esta sesión.
 
@@ -78,4 +78,64 @@ Se conserva la producción. La adopción exige menor Brier y log-loss, ganar la 
 Catálogo íntegro, versión `2026-12-01-88be0036b7c163d2`, ficha y métricas web/API con HTTP 200. Pasaron 56 pruebas.
 
 **Siguiente ronda.** Mezclar la estimación directa con Dixon-Coles para goles y para ambos anotan, y ajustar ambos anotan por desequilibrio esperado.
+
+## Ronda 3
+
+Se probaron 51 parámetros por hipótesis en seis meses previos. Cada fila muestra el mejor parámetro de esa búsqueda, congelado para las dos evaluaciones. Las victorias se cuentan por mes y log-loss. Brier, acierto y ECE por corte figuran en el CSV.
+
+| Hipótesis | Parámetro | Histórico reservado, base → candidata (victorias) | Reconstrucción, base → candidata (victorias) |
+|---|---:|---|---|
+| mezcla_goles | 0.04 | 0,68382 → 0,68376 (3/3, n=2686) | 0,68478 → 0,68441 (2/3, n=1299) |
+| mezcla_btts | 0.10 | 0,68614 → 0,68589 (3/3, n=2686) | 0,69169 → 0,68973 (3/3, n=1299) |
+| btts_desigualdad | -0.06 | 0,68614 → 0,68682 (1/3, n=2686) | 0,69169 → 0,69053 (2/3, n=1299) |
+
+Se conserva la producción. La adopción exige menor Brier y log-loss, ganar la mayoría de los meses en ambas muestras y un límite superior del 95 % por día inferior a cero en la prueba histórica.
+
+Catálogo íntegro, versión `2026-12-01-88be0036b7c163d2`, ficha y métricas web/API con HTTP 200. Pasaron 56 pruebas.
+
+**Siguiente ronda.** Evaluar el margen esperado del favorito en córners, la paridad en tarjetas y el ritmo esperado en remates.
+
+## Ronda 4
+
+Se probaron 51 parámetros por hipótesis en seis meses previos. Cada fila muestra el mejor parámetro de esa búsqueda, congelado para las dos evaluaciones. Las victorias se cuentan por mes y log-loss. Brier, acierto y ECE por corte figuran en el CSV.
+
+| Hipótesis | Parámetro | Histórico reservado, base → candidata (victorias) | Reconstrucción, base → candidata (victorias) |
+|---|---:|---|---|
+| corners_favorito | 0.08 | 0,69094 → 0,68920 (2/2, n=857) | 0,70202 → 0,70079 (3/3, n=614) |
+| cards_paridad | 0.28 | 0,64723 → 0,65117 (0/2, n=857) | 0,66740 → 0,66277 (3/3, n=611) |
+| shots_ritmo | 0.06 | 0,64392 → 0,64298 (2/2, n=857) | 0,58589 → 0,58679 (0/3, n=609) |
+
+Se conserva la producción. La adopción exige menor Brier y log-loss, ganar la mayoría de los meses en ambas muestras y un límite superior del 95 % por día inferior a cero en la prueba histórica.
+
+Catálogo íntegro, versión `2026-12-01-88be0036b7c163d2`, ficha y métricas web/API con HTTP 200. Pasaron 56 pruebas.
+
+**Siguiente ronda.** Ensayar un máximo de cuota, un mínimo de probabilidad y un cupo diario aplicado por orden de inicio.
+
+## Ronda 5
+
+Cada quincena usa las quincenas anteriores para elegir uno de 51 parámetros por política y mercado. El control toma la mayor ventaja elegible por partido y mercado. Se liquidan las selecciones observables y se mantiene el saldo inicial del día para todas las posiciones. Sin 20 selecciones liquidadas en ajuste, se aplica la regla base. El cupo diario se consume por orden de inicio. El ROI es plano por unidad.
+
+| Política | Mercado | ROI control (n) | ROI candidato (n) | Meses positivos con selección |
+|---|---|---:|---:|---:|
+| cuota_maxima | 1x2 | -8.0% (169) | +15.2% (82) | 2/3 |
+| cuota_maxima | goals | -10.2% (154) | -0.6% (105) | 1/2 |
+| cuota_maxima | btts | +9.6% (111) | +2.6% (38) | 1/2 |
+| cuota_maxima | cards | +3.2% (75) | -3.6% (70) | 1/2 |
+| cuota_maxima | corners | -11.0% (78) | -11.2% (71) | 1/2 |
+| probabilidad_minima | 1x2 | -8.0% (169) | +13.4% (85) | 2/3 |
+| probabilidad_minima | goals | -10.2% (154) | -3.1% (103) | 1/2 |
+| probabilidad_minima | btts | +9.6% (111) | -8.1% (41) | 0/2 |
+| probabilidad_minima | cards | +3.2% (75) | -5.1% (69) | 1/2 |
+| probabilidad_minima | corners | -11.0% (78) | -13.2% (70) | 1/2 |
+| tope_diario | 1x2 | -8.0% (169) | -7.0% (85) | 1/3 |
+| tope_diario | goals | -10.2% (154) | -19.1% (36) | 0/2 |
+| tope_diario | btts | +9.6% (111) | +13.8% (59) | 2/2 |
+| tope_diario | cards | +3.2% (75) | +3.2% (75) | 1/2 |
+| tope_diario | corners | -11.0% (78) | -11.4% (70) | 1/2 |
+
+El período cubre parte de octubre, noviembre y parte de diciembre. Para declarar estable una política hacen falta varios meses completos fuera de muestra. Se mantiene la confianza baja y un máximo de tres unidades. El CSV incluye saldo final y drawdown por corte. No se calculó CLV con la cobertura actual de cuotas de cierre.
+
+Catálogo íntegro, versión `2026-12-01-88be0036b7c163d2`, ficha y métricas web/API con HTTP 200. Pasaron 56 pruebas.
+
+**Siguiente ronda.** Contrastar localía por liga con regularización, un rating dinámico de ataque y defensa, y la estabilidad de las cuotas de apertura por proveedor cuando se amplíe la muestra.
 

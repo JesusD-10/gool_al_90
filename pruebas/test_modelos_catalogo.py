@@ -88,6 +88,8 @@ class CatalogoReal(unittest.TestCase):
                 corte = analisis["dataUntil"] if analisis else dia
                 for rows in (*ficha["form"].values(), ficha["h2h"]["matches"]):
                     self.assertTrue(all(r["date"] < corte for r in rows), ident)
+                for serie in (ficha.get("eloHistory") or {}).values():
+                    self.assertTrue(all(p["date"] < corte for p in serie), ident)
                 if ficha["standings"]:
                     tabla = ficha["standings"]
                     self.assertLessEqual(tabla["date"], corte, ident)

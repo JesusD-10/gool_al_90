@@ -109,11 +109,15 @@ Incluye todos los campos de la jornada y además:
   - `explanation`: `summary`, `factors`, `strong` (mercados entre el 62 % y el 90 %) y `warnings`.
   - `expectedGoals`, `elo`, `market` y `agreement`.
 
-## Contenido Pro
+## Versiones y evaluación
 
 La ficha añade `eloHistory` con `home` y `away`, listas cronológicas de registros `{date, rating}` anteriores a la fecha del partido. El campo vale `null` si falta historial de análisis o el usuario carece de acceso.
 
 `GET /api/v1/modelos` expone la versión del bloque en `version`, su pronóstico principal en `finalModel` y su fiabilidad temporal en `validationCalibration`. Cada decil lleva `decil`, `n`, `mean` y `frequency`. Un decil vacío tiene medias nulas. `evaluation` recoge la prueba temporal del bloque, `reconstruction` y su alias histórico `live` recogen el catálogo reconstruido, y `published.final` mide solo pronósticos publicados antes del inicio con resultado conocido. `calibration` corresponde a estas publicaciones. En el corte del 18 de diciembre las tres muestras tienen respectivamente 2.775, 1.306 y 7 partidos. `valueBets[mercado].roi` es el rendimiento plano por unidad y `n` cuenta selecciones liquidadas.
+
+Cuando varios proveedores identifican el mismo partido, el ID canónico conserva su publicación anterior. La forma, la clasificación y el historial Elo que acompañan al pronóstico respetan su fecha de corte. Un cambio de fecha puede invalidar una publicación para esa ficha. En ese caso, la API puede servir un análisis reconstruido sin `publishedAt`.
+
+## Contenido Pro
 
 Con `GOOL_PRO_PAGO=1`, la API trata así a un usuario sin Pro:
 - En la jornada, `final`, `pick` y `stake` llegan como `null`; `hasAnalysis` indica si existe un análisis.

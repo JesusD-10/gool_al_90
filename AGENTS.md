@@ -58,7 +58,7 @@ python app.py                                              # http://127.0.0.1:80
 - `generar.py` suma `vivo.sqlite`: añade sus partidos a la agenda y mete al histórico, con su fecha real, los resultados que solo llegaron por las API (`vivo_al_historico`). La ficha toma de ahí `postMatchStats`, `events` y `lineups`. Con `vivo.sqlite`, la fecha de corte es hoy (Lima).
 - Plan gratuito de API-Football (comprobado el 10 de diciembre): 100 llamadas al día, 10 por minuto, solo fechas de ayer a mañana, sin el parámetro `ids` (un partido por llamada). El `.env` dice `API_FOOTBALL_DAILY_BUDGET=70000`, que no es real: `vivo.py` usa el menor entre ese valor, `GOOL_AF_TOPE_DIARIO` (100) y la cabecera de la API.
 - Los nombres de equipo de la agenda se enlazan con el histórico en este orden: mapeo del proveedor, alias exacto, `EQUIVALENCIAS` (lista manual en `generar.py`), parecido entre los rivales recientes del otro equipo, el mismo nombre ya resuelto en otro partido y, por último, parecido entre los equipos del país de la liga. Si aparece un equipo mal enlazado, añádelo a `EQUIVALENCIAS`.
-- Un mismo partido puede llegar duplicado desde varios proveedores (football-data.org, API-Football, Sportmonks). `generar.py` los fusiona y guarda los demás IDs en la tabla `alias`; la web redirige los IDs antiguos.
+- Un partido puede llegar desde varios proveedores. El generador fusiona sus IDs en la tabla `alias` y la web redirige los antiguos. Si la ficha principal ya tenía un pronóstico publicado, conserva ese registro. Cuando solo hay publicaciones de alias, se toma la más antigua.
 - La base local puede estar más atrasada que el último respaldo. Usa la fuente más reciente y dilo en el resumen.
 
 ## Reglas que no se rompen

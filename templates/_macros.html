@@ -1,5 +1,6 @@
 {% macro logo(url, big=false, nombre="") -%}
-{% if url %}<img class="logo{{ ' big' if big }}" width="{{ 52 if big else 20 }}" height="{{ 52 if big else 20 }}" src="{{ url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<i class="ph{{ ' big' if big }}">{{ (nombre.split()|first|first) ~ (nombre.split()|last|first if nombre.split()|length > 1 else '') }}</i>{% endif %}
+{% set palabras = (nombre or '').split() %}{% set iniciales = (palabras[0][0] if palabras else '') ~ (palabras[-1][0] if palabras|length > 1 else '') %}
+{% if url %}<img class="logo{{ ' big' if big }}" width="{{ 52 if big else 20 }}" height="{{ 52 if big else 20 }}" src="{{ url }}" alt="" data-iniciales="{{ iniciales }}" loading="lazy" referrerpolicy="no-referrer">{% else %}<i aria-hidden="true" class="ph{{ ' big' if big }}">{{ iniciales }}</i>{% endif %}
 {%- endmacro %}
 
 {% macro equipo(nombre, id, url=none) -%}

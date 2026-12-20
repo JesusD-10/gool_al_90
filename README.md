@@ -64,10 +64,13 @@ Desde la raíz, con NumPy instalado y el histórico SQLite firmado disponible, e
 ```powershell
 python -X utf8 experimentos/correr.py --exp todos
 1..5 | ForEach-Object { python -X utf8 experimentos/rondas.py --ronda $_ --catalogo catalogo.sqlite }
+1..5 | ForEach-Object { python -X utf8 experimentos/rondas.py --ronda $_ --confirmar --catalogo catalogo.sqlite }
 python -X utf8 -m unittest
 ```
 
 El CSV recoge cada configuración, corte y muestra. Las cachés locales se guardan en `.qa-nube/experimentos/`. El generador conserva sus pesos por versión en `modelos_entrenados/`. En los 2.686 partidos reservados de abril a junio, la red y la combinación dieron log-loss 1,03656 y 1,03480, Brier 0,62283 y 0,62187, acierto 48,51 % y 48,36 %, y ECE 0,01306 y 0,00942. En el bloque de diciembre el log-loss pasó de 1,00678 a 1,00788. El [informe del ciclo](experimentos/INFORME.md) detalla ambas muestras y la cobertura de los mercados.
+
+Usa `--confirmar` cuando haya nuevos resultados. Conserva las filas originales y evalúa los parámetros elegidos en el catálogo indicado. Para las políticas de selección, repite el recorrido quincenal con la información anterior a cada corte. Para reproducir exactamente la búsqueda inicial de cuotas, pasa al banco la copia del catálogo anterior mediante `--catalogo`.
 
 ## Páginas
 
@@ -132,7 +135,7 @@ python actualizar_todo.py                    # vivo.py + generar.py + noticias.p
 - **API-Football** (plan gratuito, comprobado el 10 de diciembre de 2026): 100 llamadas al día y 10 por minuto, solo partidos de ayer a mañana y un partido por consulta (`/fixtures?id=` trae estadísticas, eventos y alineaciones juntas). `vivo.py` pide la agenda de ayer, hoy y mañana, luego el detalle de cada partido terminado que falte y al final, como máximo, 3 consultas de cuotas por ejecución, cada una a más de 6 horas de la anterior para el mismo partido. El tope diario es el menor entre `API_FOOTBALL_DAILY_BUDGET`, `GOOL_AF_TOPE_DIARIO` (100 por defecto) y lo que informa la API, con una reserva de 5 llamadas.
 - **football-data.org**: agenda y resultados de 3 días atrás a 7 adelante en una sola llamada.
 - `generar.py` añade esos partidos a la agenda. Los resultados que solo llegaron por las API entran al histórico con su fecha real, así que el Elo, la forma, el H2H y la clasificación de los partidos siguientes los tienen en cuenta, nunca los de partidos anteriores. Con `vivo.sqlite`, la fecha de corte es hoy en hora de Lima y la web muestra «Actualizado hace X».
-- `actualizar_todo.py` usa PostgreSQL si responde y, si no, el respaldo más reciente con `.sha256` válido. Si un paso falla, la web sigue con el catálogo anterior.
+- El actualizador usa PostgreSQL si responde y puede completarlo con el respaldo verificado más reciente. Si falla la red, el catálogo se puede regenerar desde datos locales. Los plazos son de 10 minutos para datos en vivo, 20 para el catálogo y 30 para noticias. El registro indica el paso y su duración. Un fallo devuelve un código de salida distinto de cero y una segunda ejecución simultánea se omite. La web cambia de catálogo cuando termina la escritura.
 
 Para programarlo cada 3 horas (no se crea solo), en PowerShell, con la ruta de tu Python:
 

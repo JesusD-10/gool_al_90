@@ -5,8 +5,8 @@ Uso (desde la carpeta gool-al-90):
     python generar.py --respaldo ../sportsdata.dump     # copia pg_dump
 
 Regla central: las características, la forma, el H2H, la clasificación y las noticias de un partido
-se calculan solo con información anterior a su fecha. Los parámetros de los modelos se ajustan con
-partidos anteriores a la fecha del primer partido del catálogo.
+se calculan con información previa al encuentro. Cada corte mensual ajusta los modelos con
+partidos anteriores al primer día del bloque.
 """
 import argparse
 import hashlib
@@ -21,6 +21,7 @@ import time
 import unicodedata
 from bisect import bisect_left
 from collections import Counter, defaultdict, deque
+from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from difflib import get_close_matches
 from pathlib import Path
@@ -1357,16 +1358,36 @@ def entrenar_bloque(entreno, corte):
     return params, red, usar, dispersion, informe, directos
 
 
-def congelar(db, e, analisis, ahora):
+def publicacion_previa(db, e):
     ids = list(dict.fromkeys([e["id"], *e.get("alias", [])]))
     marcas = ",".join("?" for _ in ids)
-    fila = db.execute(f"SELECT datos FROM pronosticos WHERE partido IN ({marcas}) ORDER BY publicado LIMIT 1", ids).fetchone()
-    if fila:
-        return json.loads(fila[0])
+    # Al fusionar proveedores, una ficha ya publicada conserva la versión que vieron sus usuarios.
+    inicio = _instante(e["kickoff"])
+    limite = e.get("corte_previo") or e.get("fecha")
+    for datos, in db.execute(f"""SELECT datos FROM pronosticos WHERE partido IN ({marcas})
+                                 ORDER BY (partido = ?) DESC, publicado, partido""", [*ids, e["id"]]):
+        guardado = json.loads(datos)
+        if limite and (guardado.get("dataUntil") or "") > limite:
+            continue
+        if inicio and not resultado_publicado(guardado, e["kickoff"]):
+            continue
+        return guardado
+    return None
+
+
+def congelar(db, e, analisis, ahora):
+    guardado = publicacion_previa(db, e)
+    if guardado is not None:
+        return guardado
     inicio = _instante(e["kickoff"])
     if analisis and inicio and ahora < inicio and e["estado"] == "scheduled":
-        analisis = dict(analisis, publishedAt=ahora.isoformat(), modelVersion=e["version"])
-        db.execute("INSERT INTO pronosticos VALUES(?,?,?,?)", (e["id"], analisis["publishedAt"], e["version"], json.dumps(analisis)))
+        nuevo = dict(analisis, publishedAt=ahora.isoformat(), modelVersion=e["version"])
+        insercion = db.execute("""INSERT INTO pronosticos VALUES(?,?,?,?)
+                                ON CONFLICT(partido) DO NOTHING""",
+                               (e["id"], nuevo["publishedAt"], e["version"], json.dumps(nuevo)))
+        if insercion.rowcount:
+            return nuevo
+        return publicacion_previa(db, e) or analisis
     return analisis
 
 
@@ -1374,6 +1395,27 @@ def resultado_publicado(analisis, kickoff):
     fecha = _instante((analisis or {}).get("publishedAt"))
     inicio = _instante(kickoff)
     return bool(fecha and inicio and fecha < inicio)
+
+
+def publicar_catalogo(temporal, salida):
+    try:
+        temporal.replace(salida)
+        return
+    except PermissionError:
+        if os.name != "nt" or not salida.is_file():
+            raise
+    # En Windows, un lector de noticias puede mantener abierto el archivo entre consultas.
+    # SQLite publica toda la copia en una transacción y conserva el catálogo ante un fallo.
+    limite = time.monotonic() + 15
+
+    def progreso(estado, restantes, total):
+        if estado in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() >= limite:
+            raise TimeoutError("El catálogo sigue ocupado")
+
+    with closing(sqlite3.connect(temporal.resolve().as_uri() + "?mode=ro", uri=True)) as origen, \
+         closing(sqlite3.connect(salida.resolve().as_uri() + "?mode=rw", uri=True, timeout=1)) as destino:
+        origen.backup(destino, progress=progreso, sleep=.2)
+    temporal.unlink()
 
 
 def generar(fuente, salida, fecha_corte, etiqueta_fuente, reentrenar=False):
@@ -1495,7 +1537,7 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente, reentrenar=False):
     en_vivo = {k: M.metricas(np.array(p), np.array(y)) for k, (p, y) in vivo.items()}
 
     log("Escribiendo el catálogo")
-    tmp = salida.with_suffix(".tmp")
+    tmp = salida.with_suffix(f".{os.getpid()}.tmp")
     tmp.unlink(missing_ok=True)
     db = sqlite3.connect(tmp)
     db.executescript("""
@@ -1535,7 +1577,8 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente, reentrenar=False):
         local = ctx.nombre(h) if h else e["local_op"]
         visita = ctx.nombre(a) if a else e["visita_op"]
         f = e.get("feat")
-        previo = e["corte_previo"]
+        guardado = publicacion_previa(congelados, e)
+        previo = (guardado or {}).get("dataUntil") or e["corte_previo"]
         forma = {"home": [ctx.fila_forma(m, h) for m in ctx.previos(h, previo)] if h else [],
                  "away": [ctx.fila_forma(m, a) for m in ctx.previos(a, previo)] if a else []}
         comparativa = {"home": ctx.resumen_stats(h, ctx.previos(h, previo)) if h else None,
@@ -1613,7 +1656,7 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente, reentrenar=False):
                 "market": mercado_e, "stake": stake, "explanation": explicacion, "value": valor_json,
                 "dataUntil": previo, "agreement": float(np.std([p[int(np.argmax(final))]
                                                                     for p in modelos_txt.values()]))}
-        analisis = congelar(congelados, e, analisis, datetime.now(timezone.utc))
+        analisis = guardado or congelar(congelados, e, analisis, datetime.now(timezone.utc))
         if analisis:
             stake = analisis["stake"]
             if e["estado"] == "finished" and None not in (e["gl"], e["gv"]) and resultado_publicado(analisis, e["kickoff"]):
@@ -1642,7 +1685,8 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente, reentrenar=False):
                                  "positions": [posiciones[0], posiciones[1]] if posiciones else None}
                    if filas_tabla else None,
                    "news": noticias, "postMatchStats": post, "events": eventos_reales, "lineups": alineaciones,
-                   "analysis": analisis, "eloHistory": e.get("eloHistory")}
+                   "analysis": analisis, "eloHistory": {lado: [p for p in serie if p["date"] < previo]
+                       for lado, serie in e["eloHistory"].items()} if e.get("eloHistory") else None}
         db.execute("INSERT INTO partidos VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
             e["id"], e["fecha"], e["kickoff"], comp_id, comp.get("nombre") or e["liga_op"], comp.get("pais"),
             h, a, local, visita, d["logos"].get(h), d["logos"].get(a), e["gl"], e["gv"], e["estado"],
@@ -1723,7 +1767,7 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente, reentrenar=False):
     db.executemany("INSERT INTO meta VALUES(?,?)", [(k, json.dumps(v, ensure_ascii=False)) for k, v in meta.items()])
     db.commit()
     db.close()
-    tmp.replace(salida)
+    publicar_catalogo(tmp, salida)
     congelados.commit()
     congelados.close()
     log(f"Listo: {len(agenda)} partidos ({len(con_feat)} analizados), {len(ligas)} ligas, {len(equipos)} equipos, "
