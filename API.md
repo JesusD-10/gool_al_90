@@ -119,6 +119,8 @@ Cuando varios proveedores identifican el mismo partido, el ID canónico conserva
 
 ## Contenido Pro
 
+Un partido pasado revisado que sigue sin marcador tiene `status: "unavailable"` y `statusLabel: "Resultado no disponible"`. El filtro `estado=upcoming` lo excluye. La jornada y la ficha pueden incluir `resultReview` con `checkedAt` (UTC), `sourceStatus`, `provider` y `reason`. Los motivos distinguen un marcador confirmado, falta de cobertura configurada, consulta fallida, consulta sin coincidencia o consulta no realizada. Los goles desconocidos conservan el valor `null`. Un marcador verificado posterior prevalece en la siguiente generación.
+
 Con `GOOL_PRO_PAGO=1`, la API trata así a un usuario sin Pro:
 - En la jornada, `final`, `pick` y `stake` llegan como `null`; `hasAnalysis` indica si existe un análisis.
 - En la ficha, `analysis` llega como `null` y `analysisLocked` como `true`.

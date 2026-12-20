@@ -103,6 +103,8 @@ En el catálogo del 8 de diciembre, esas selecciones con ventaja **no han rendid
 
 ## Catálogo con corte al 18 de diciembre de 2026
 
+La revisión posterior investigó los 95 partidos anteriores al 19 sin marcador completo. Se recuperó Viborg 2–0 Sønderjyske del respaldo firmado. Los otros 94 figuran como `unavailable` y conservan sus goles sin completar. La próxima actualización aplica el marcador real cuando esté disponible. La auditoría vive en `vivo.sqlite.revision_resultados`, separada de los estados originales de los proveedores.
+
 PostgreSQL de solo lectura, el respaldo verificado del 14 y `vivo.sqlite` reúnen 1.804 partidos de 27 ligas y 489 equipos. Hay 1.317 resultados hasta el 14 de diciembre, 782 fichas terminadas con estadísticas y 85 partidos anteriores al corte sin marcador. El bloque de diciembre registró 51,50 % de acierto, 1,00788 de log-loss y 0,60161 de Brier en 2.775 partidos. La reconstrucción dio 51,76 %, 1,00334 y 0,59743 en 1.306. Siete publicaciones prepartido tenían resultado. La agenda externa quedó pendiente por falta de conexión.
 
 El actualizador admite una ejecución a la vez y registra inicio, límite, resultado y duración de cada paso. El colector respeta 100 llamadas diarias de API-Football y espacia las consultas a cada proveedor. Las pausas se hacen fuera de la transacción de SQLite.

@@ -95,6 +95,8 @@ def _resumen(r, visible):
          "homeGoals": r["goles_local"], "awayGoals": r["goles_visita"], "status": r["estado"],
          "statusLabel": res.get("statusLabel"), "halfTime": res.get("ht"), "hasAnalysis": "final" in res,
          "final": None, "pick": None, "stake": None, "pickProbability": None}
+    if "resultReview" in res:
+        d["resultReview"] = res["resultReview"]
     if visible and "final" in res:
         d.update(final=res["final"], pick=res["pick"], stake=res["stake"], pickProbability=res["pickProbability"])
     return d

@@ -20,7 +20,7 @@
   <span class="sc"><b>{{ goles(p.homeGoals) }}</b><b>{{ goles(p.awayGoals) }}</b></span>
   {% if p.final %}{% set mx = [p.final.home, p.final.draw, p.final.away]|max %}
   <span class="odds">{% for k, l in [('home','1'),('draw','X'),('away','2')] %}<span class="{{ 'top' if p.final[k] == mx }}"><b>{{ l }}</b>{{ p.final[k]|pct }}</span>{% endfor %}</span>
-  <span class="pick"><b>Stake {{ p.stake }}</b><br>{{ p.pick }}</span>
+  <span class="pick">{% if p.status=='unavailable' %}Sin liquidar{% else %}<b>Stake {{ p.stake }}</b><br>{{ p.pick }}{% endif %}</span>
   {% elif p.hasAnalysis %}<span class="lock">🔒 Pro</span><span></span>
   {% else %}<span class="lock">Sin análisis</span><span></span>{% endif %}
 </a>

@@ -139,3 +139,29 @@ Catálogo íntegro, versión `2026-12-01-88be0036b7c163d2`, ficha y métricas we
 
 **Siguiente ronda.** Contrastar localía por liga con regularización, un rating dinámico de ataque y defensa, y la estabilidad de las cuotas de apertura por proveedor cuando se amplíe la muestra.
 
+### Recuento final de la ronda 5
+
+Se repitió el recorrido quincenal con el catálogo de 1.852 partidos y resultados hasta el **19 de diciembre**. El control liquidó una selección por encuentro y mercado: 169 de 1X2 (ROI −8,0 %), 154 de goles (−10,2 %), 111 de ambos anotan (+9,6 %), 75 de tarjetas (+3,2 %) y 78 de córners (−11,0 %). Las 15 comparaciones de la tabla anterior conservaron sus recuentos y ROI. El límite de cuota 1X2 dio +15,2 % en 82 selecciones durante partes de tres meses. No acreditó rentabilidad durante varios meses completos fuera de muestra.
+
+El registro general de `/modelos` liquida todas las selecciones elegibles con una unidad. Su ROI fue −6,44 % en 233 selecciones 1X2, −4,04 % en 480 de goles, +6,62 % en 139 de ambos anotan, −0,57 % en 293 de córners y +1,08 % en 216 de tarjetas. La diferencia con la simulación quincenal proviene de la regla de selección y el período evaluado.
+
+### Investigación de los marcadores
+
+La cohorte solicitada son los **95 partidos anteriores al 19 de diciembre** sin ambos goles al inicio de la revisión. Incluía 85 pendientes, siete marcados como finalizados sin marcador y tres aplazados. El cruce del respaldo firmado del 14 por competición, edición, fecha y ambos clubes recuperó **Viborg 2–0 Sønderjyske**, del 7 de diciembre. Football-data.org falló en la primera consulta de agenda y el colector detuvo las llamadas. Tampoco se hallaron marcadores finales adicionales por ID operativo en PostgreSQL ni en el respaldo.
+
+Quedaron 94 fichas con resultado no disponible. En 67 la competición carecía de correspondencia habilitada en el colector de football-data.org. En 27 faltó confirmación del proveedor. Los ocho pedidos por fecha están incluidos: el día 15, Europa FC–Málaga, Zamora–Betis, Antequera–Villarreal, Cartagena–Sevilla, Zaragoza–Barcelona y Bologna–Palermo. El día 17, Ajax–Getafe y Twente–Kairat. Ninguno tiene un marcador verificado. En `vivo.sqlite`, `revision_resultados` conserva la identidad de cada encuentro, la fecha de comprobación y el motivo. La etiqueta se aplica solo si siguen faltando goles en esa misma fecha. Los 16 partidos adicionales del día 19 sin marcador pertenecen a la jornada siguiente a esta cohorte.
+
+## Ronda 6
+
+Se probó si la localía cambia por competición. Tres correcciones usan la diferencia de victorias locales y visitantes, el margen de goles local truncado a tres goles y la frecuencia de empate. Cada liga se regulariza con 80 encuentros de la distribución global. Cada ensayo comparó 51 pesos entre cero y uno. El estado se actualiza al cerrar el día. La selección usa octubre de 2025 a marzo de 2026, con abril a junio reservados y una segunda comparación en los 1.375 partidos evaluables del catálogo. En la agenda el control reproduce el pronóstico que muestra cada ficha, incluida su versión congelada.
+
+| Hipótesis | Peso | Log-loss reservado, control → candidato | Log-loss agenda, control → candidato |
+|---|---:|---:|---:|
+| Resultado por liga | 1,00 | 1,03480 → 1,03554 | 1,00351 → 1,00399 |
+| Margen local por liga | 0,92 | 1,03480 → 1,03701 | 1,00351 → 1,00581 |
+| Empate por liga | 0,76 | 1,03480 → 1,03474 | 1,00351 → 1,00342 |
+
+El ajuste de empate ganó dos de tres meses en ambas muestras. Su Brier reservado pasó de 0,62187 a 0,62184 y el ECE empeoró de 0,00942 a 0,01095. El intervalo emparejado por día incluyó cero. Se descartaron las tres correcciones. El CSV recoge Brier, acierto, ECE y la simulación plana de recomendaciones 1X2 con cuotas prepartido disponibles.
+
+**Siguiente ronda.** Medir cómo cambia el 1X2 al añadir por separado el ataque dinámico, la defensa dinámica y el rendimiento del equipo en su sede.
+

@@ -263,9 +263,10 @@ def politicas(b,ruta):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--ronda",required=True,type=int,choices=PLAN)
+    ap.add_argument("--ronda",required=True,type=int,choices=range(1,9))
     ap.add_argument("--catalogo",type=Path,default=RAIZ/"catalogo.sqlite")
     ap.add_argument("--historico",type=Path,default=RAIZ/"historico.sqlite")
+    ap.add_argument("--cuotas",type=Path,help="Extracto local de aperturas con proveedor y hora de recepción para la ronda 8")
     ap.add_argument("--confirmar",action="store_true",help="Contrastar el catálogo actualizado y conservar la ronda original en el CSV")
     a=ap.parse_args()
     informe=INFORME.read_text(encoding="utf8")
@@ -277,6 +278,17 @@ def main():
     if not any(r["experimento"]=="ensamble" for r in filas):
         ap.error("Falta el banco de referencia")
     b=Banco(cargar(a.historico),familia)
+    if a.ronda>=6:
+        if a.confirmar:
+            ap.error("--confirmar se aplica a las rondas 1 a 5")
+        if a.ronda==8:
+            from experimentos.aperturas import evaluar
+            evaluar(b,a.catalogo,a.cuotas)
+        else:
+            from experimentos.continuacion import deportes
+            deportes(b,a.ronda,a.catalogo)
+        b.guardar()
+        return
     if a.confirmar:
         originales=[r for r in filas if r["experimento"]==familia and r["fase"]=="busqueda"]
         if not originales:
@@ -299,7 +311,7 @@ def main():
         for nombre,mercado,base,ajuste,_ in politicas(b,a.catalogo):
             print(nombre,mercado,base["roi"],base["n"],ajuste["roi"],ajuste["n"])
     else:
-        controles=ensayar(b,datos_historicos(d,a.ronda),datos_catalogo(a.catalogo,a.ronda),a.ronda)
+        controles=ensayar(b,datos_historicos(b.d,a.ronda),datos_catalogo(a.catalogo,a.ronda),a.ronda)
         for nombre,t,cs,ok in controles:
             print(nombre,t,"adoptable",ok,[(s["partidos"],s["log_loss"],e["log_loss"],s["brier"],e["brier"],w,n,ic) for s,e,w,n,ic in cs])
     b.guardar()

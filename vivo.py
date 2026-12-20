@@ -48,6 +48,9 @@ def preparar(db):
     CREATE TABLE IF NOT EXISTS limites(proveedor TEXT PRIMARY KEY,hasta TEXT);
     CREATE TABLE IF NOT EXISTS rellenos(endpoint TEXT,parametros TEXT,terminado TEXT,
       PRIMARY KEY(endpoint,parametros));
+    CREATE TABLE IF NOT EXISTS revision_resultados(partido TEXT,fecha TEXT,local_id INTEGER,visita_id INTEGER,
+      motivo TEXT NOT NULL, comprobado TEXT NOT NULL, id_fd TEXT, gl INTEGER, gv INTEGER,
+      PRIMARY KEY(partido,fecha,local_id,visita_id));
     """)
     columnas = {r["name"] for r in db.execute("PRAGMA table_info(partidos)")}
     for campo in ("local_logo", "visita_logo", "local_pais", "visita_pais"):

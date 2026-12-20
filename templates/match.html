@@ -33,9 +33,10 @@
     <div class="bar3">{% for k in ['home','draw','away'] %}{{ barra(etiquetas[k], a.final[k], a.final[k] == mx) }}{% endfor %}</div>
     {% if a.goals.topScores %}<p class="marcador-probable">Marcador más probable <strong>{{ a.goals.topScores[0].score }}</strong> <span>{{ a.goals.topScores[0].p|pct(1) }}</span></p>{% endif %}
   </section>
+  {% if m.status == 'unavailable' %}<p class="panel pad">Sin marcador verificado. La selección queda sin liquidar.</p>{% else %}
   <section class="stakebox" style="margin-bottom:14px"><div class="u">{{ a.stake.stake }}<small>STAKE</small></div>
     <div><p class="eyebrow">Selección del modelo · Baja confianza</p><h3>{{ a.stake.market }}</h3>
-    </div></section>
+    </div></section>{% endif %}
   {% elif m.analysisLocked %}{{ bloqueado() }}{% else %}{{ sin_analisis() }}{% endif %}
   {% if pick or locked %}<section class="panel pad"><p class="eyebrow">Selección del analista</p>{% if locked %}<p>Pronóstico disponible con Pro.</p>{% else %}<h3>{{ pick.mercado }}</h3><p class="muted">Stake {{ pick.stake }}/10</p><p>{{ pick.motivo }}</p>{% endif %}</section>{% endif %}
   <div class="grid2">
@@ -75,9 +76,10 @@
     </tbody></table></section>
   <h2 class="subtitulo" id="stake">{{ icono("ia") }} Stake <small class="pro">PRO</small></h2>
   <div class="grid2">
+    {% if m.status == 'unavailable' %}<section class="panel pad">Sin marcador verificado. La selección queda sin liquidar.</section>{% else %}
     <section class="stakebox"><div class="u">{{ a.stake.stake }}<small>STAKE</small></div>
       <div><p class="eyebrow">Stake sugerido · Baja confianza</p><h3>{{ a.stake.market }}</h3><p class="muted small">{{ a.stake.note }} El rendimiento varía entre meses y el historial no acredita una ventaja estable.</p>
-      <p class="small" style="margin-top:6px">Probabilidad {{ a.stake.probability|pct(1) }} · cuota justa {{ a.stake.fairOdds|num(2) }}{% if a.stake.odds %} · cuota {{ a.stake.odds|num(2) }} · ventaja {{ a.stake.edge|pct(1) }}{% endif %}</p></div></section>
+      <p class="small" style="margin-top:6px">Probabilidad {{ a.stake.probability|pct(1) }} · cuota justa {{ a.stake.fairOdds|num(2) }}{% if a.stake.odds %} · cuota {{ a.stake.odds|num(2) }} · ventaja {{ a.stake.edge|pct(1) }}{% endif %}</p></div></section>{% endif %}
     <section class="panel pad"><p class="eyebrow">Indicadores del modelo</p>
       <div class="kpis" style="grid-template-columns:repeat(2,1fr)">
         <div><span>Elo {{ m.home }}</span><strong>{{ a.elo.home }}</strong></div><div><span>Elo {{ m.away }}</span><strong>{{ a.elo.away }}</strong></div>

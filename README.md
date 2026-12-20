@@ -59,6 +59,8 @@ La ficha explica la selección, la cuota y la ventaja si está disponible. La co
 
 ### Reproducir el entrenamiento
 
+Para volver a consultar la cohorte histórica revisada en diciembre, ejecuta `python resultados_pendientes.py --antes-de 2026-12-19 --presupuesto 16` y regenera el catálogo. El límite de fecha es exclusivo. El script consulta football-data.org, comprueba su caché local y guarda en `vivo.sqlite` el resultado de la revisión por partido, fecha y equipos. Un aplazamiento conserva su estado de origen en `resultReview`. Un cambio de fecha permite revisar la nueva jornada por separado.
+
 Desde la raíz, con NumPy instalado y el histórico SQLite firmado disponible, ejecuta el banco y las rondas. El informe indica los cortes y los resultados por familia. Para reproducir ROI y recuentos hay que usar la misma edición del catálogo.
 
 ```powershell
@@ -67,6 +69,8 @@ python -X utf8 experimentos/correr.py --exp todos
 1..5 | ForEach-Object { python -X utf8 experimentos/rondas.py --ronda $_ --confirmar --catalogo catalogo.sqlite }
 python -X utf8 -m unittest
 ```
+
+Las rondas 6 a 8 se reproducen con `python experimentos/rondas.py --ronda 6`, cambiando el número en cada ejecución. Las rondas 6 y 7 consultan el histórico PostgreSQL de solo lectura para reconstruir el estado previo de la agenda actual. La ronda 8 lee las cuotas del respaldo firmado más reciente y de PostgreSQL. También admite `--cuotas archivo.csv` con los campos definidos en `experimentos/aperturas.py`.
 
 El CSV recoge cada configuración, corte y muestra. Las cachés locales se guardan en `.qa-nube/experimentos/`. El generador conserva sus pesos por versión en `modelos_entrenados/`. En los 2.686 partidos reservados de abril a junio, la red y la combinación dieron log-loss 1,03656 y 1,03480, Brier 0,62283 y 0,62187, acierto 48,51 % y 48,36 %, y ECE 0,01306 y 0,00942. En el bloque de diciembre el log-loss pasó de 1,00678 a 1,00788. El [informe del ciclo](experimentos/INFORME.md) detalla ambas muestras y la cobertura de los mercados.
 

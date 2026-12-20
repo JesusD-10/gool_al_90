@@ -63,7 +63,8 @@ VENTAJA_MAX = 0.35   # una ventaja mayor suele indicar un error del modelo o de 
 # (ver meta.models.valueBets). Subirlo solo con evidencia de varios meses.
 STAKE_MAX = 3
 ESTADOS = {"finished": "Finalizado", "scheduled": "Programado", "postponed": "Aplazado",
-           "cancelled": "Cancelado", "in_progress": "En juego", "pending": "Resultado pendiente"}
+           "cancelled": "Cancelado", "in_progress": "En juego", "pending": "Resultado pendiente",
+           "unavailable": "Resultado no disponible"}
 
 
 def log(msg):
@@ -397,7 +398,8 @@ def recuperar_finales(archivo, d, agenda, fecha_corte):
     por_dia = defaultdict(list)
     nombres = {}
     for e in agenda:
-        if e["estado"] not in ("pending", "scheduled") or e["fecha"] > fecha_corte.isoformat():
+        incompleto = e["estado"] == "finished" and None in (e.get("gl"), e.get("gv"))
+        if (not incompleto and e["estado"] not in ("pending", "scheduled")) or e["fecha"] > fecha_corte.isoformat():
             continue
         temporada = d["temporadas"].get(e["temporada"])
         if not temporada or not e["local"] or not e["visita"]:
@@ -1427,6 +1429,10 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente, reentrenar=False):
     d = cargar(fuente)
     agenda = resolver_agenda(d, fecha_corte)
     recuperados = recuperar_finales(fuente.archivo, d, agenda, fecha_corte) if isinstance(fuente, HistoricoComplementado) else []
+    if RUTA_VIVO.exists():
+        from resultados_pendientes import aplicar_revisiones
+        with closing(sqlite3.connect(RUTA_VIVO.resolve().as_uri()+"?mode=ro", uri=True)) as base_vivo:
+            aplicar_revisiones(agenda, base_vivo, fecha_corte)
     vivo_al_historico(d, agenda)
     if recuperados:
         claves = {(int(r["id"]), int(r[lado_archivo])): (e["hist"], e[lado])
@@ -1610,6 +1616,8 @@ def generar(fuente, salida, fecha_corte, etiqueta_fuente, reentrenar=False):
                 post = {"home": sh, "away": sa}
         analisis = None
         resumen = {"statusLabel": ESTADOS.get(e["estado"], e["estado"]), "ht": None}
+        if e.get("revisionResultado"):
+            resumen["resultReview"] = e["revisionResultado"]
         if e["estado"] == "in_progress":
             minuto = next((d["minutos"][a] for a in [e["id"], *e["alias"]] if a in d["minutos"]), None)
             if minuto is not None:
