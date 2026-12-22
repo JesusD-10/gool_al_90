@@ -165,3 +165,28 @@ El ajuste de empate ganó dos de tres meses en ambas muestras. Su Brier reservad
 
 **Siguiente ronda.** Medir cómo cambia el 1X2 al añadir por separado el ataque dinámico, la defensa dinámica y el rendimiento del equipo en su sede.
 
+
+## Ronda 7
+
+**Decisión.** Se conserva el modelo 1X2 y el stake máximo de tres unidades, con la etiqueta de baja confianza. La mezcla con cuotas mejoró el ROI agregado, pero 53 de sus 62 selecciones 1X2 liquidadas corresponden a una sola quincena.
+
+**Predicción.** El CSV ya contenía los tres ensayos del 20 de diciembre. Para ataque dinámico, defensa dinámica y rendimiento por sede, la búsqueda de 51 pesos en seis meses seleccionó cero. En los 2.686 partidos reservados, los tres candidatos igualaron al control en log-loss (1,03480), Brier (0,62187), acierto (48,36 %) y ECE (0,00942). En las 1.401 fichas de aquella reconstrucción también empataron (1,00407, 0,59826, 51,39 % y 0,01540). Entre los mercados binarios de la prueba de referencia, córners conservaba el peor log-loss (0,69094).
+
+**Recomendaciones.** El catálogo local con resultados hasta el 21 de diciembre registraba ROI negativo en el conjunto de opciones elegibles de 1X2 (−6,59 %), goles (−4,75 %) y córners (−0,57 %). Para evaluar lo que vería el usuario se tomó únicamente la selección Kelly de cada ficha, con una unidad por selección liquidada. La primera quincena de octubre sirvió de ajuste inicial. Los cinco bloques de prueba arrancan el 16 de octubre y terminan el 21 de diciembre. El control emitió 312 selecciones y permitió liquidar 281. Las políticas filtran la selección inicial sin sustituirla por otra. Son reconstrucciones con cuotas prepartido, sin comprobación de ejecución real.
+
+| Mercado | Control ROI (n) | Umbral por mercado y liga | Confianza y cupo diario | Mezcla con cuota sin margen |
+|---|---:|---:|---:|---:|
+| 1X2 | −2,63 % (102) | −1,77 % (81) | −11,29 % (35) | +4,53 % (62) |
+| Goles | +5,92 % (98) | +3,14 % (97) | +40,88 % (17) | +6,25 % (85) |
+| Ambos anotan | −12,91 % (23) | −12,91 % (23) | +31,00 % (5) | −12,91 % (23) |
+| Córners | −0,14 % (28) | −0,14 % (28) | −100,00 % (2) | −0,14 % (28) |
+| Tarjetas | −11,90 % (30) | −11,90 % (30) | +0,14 % (7) | −11,90 % (30) |
+| **Conjunto** | **−1,23 % (281)** | **−1,92 % (259)** | **+3,88 % (66)** | **+0,68 % (228)** |
+
+Cada ajuste maximiza el beneficio neto a una unidad en las quincenas anteriores, excluyendo la víspera. Se supone que los resultados disponibles en el catálogo estaban liquidados tras ese margen. El umbral usa 51 valores del 3 al 28 %, con 20 liquidaciones mínimas por mercado, ocho por liga y regularización equivalente a 30 partidos hacia el umbral del mercado. El filtro de confianza cruza 11 límites de dispersión del ensamble sobre el favorito 1X2 con cinco cupos diarios compartidos por todos los mercados. Esa dispersión es una señal indirecta para los mercados secundarios. Los cupos se consumen por orden de inicio incluso si el resultado queda sin liquidar. La mezcla prueba 51 pesos por mercado para recalcular la ventaja. En 1X2 usa el consenso sin margen de la ficha. En mercados binarios normaliza los inversos de las dos mejores cuotas de la misma línea, que pueden proceder de casas distintas.
+
+El filtro con cupo ganó dinero en dos de cuatro quincenas con liquidaciones. La mezcla también terminó positiva en dos de cuatro. El umbral perdió 4,96 unidades frente a 3,46 del control. Ninguna política acreditó rentabilidad estable. El desglose de las cinco quincenas, los parámetros elegidos y los recuentos se reproducen con `python experimentos/politicas_ronda7.py` y figuran en `resultados.csv` bajo `ronda_7_politicas`.
+
+**Verificación.** SQLite pasó la comprobación rápida de integridad. La ficha IA, la página de modelos y sus dos respuestas API devolvieron HTTP 200 con cuentas temporales. Pasaron las cuatro pruebas nuevas sobre cortes temporales, selección sin conocer el resultado, cupos y pares de cuotas. Ocho módulos de la suite completa quedaron pendientes porque el intérprete accesible carecía de NumPy.
+
+**Siguiente ronda.** Congelar los pesos de mezcla y validarlos en meses completos nuevos. Medir la discrepancia específica de cada mercado secundario. Comparar la señal con la apertura de una sola casa y liquidarla con la siguiente cuota observada antes del inicio.
