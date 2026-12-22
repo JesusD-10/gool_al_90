@@ -72,6 +72,8 @@ python -X utf8 -m unittest
 
 Las rondas 6 a 8 se reproducen con `python experimentos/rondas.py --ronda 6`, cambiando el número en cada ejecución. Las rondas 6 y 7 consultan el histórico PostgreSQL de solo lectura para reconstruir el estado previo de la agenda actual. La ronda 8 lee las cuotas del respaldo firmado más reciente y de PostgreSQL. También admite `--cuotas archivo.csv` con los campos definidos en `experimentos/aperturas.py`.
 
+La ronda 8 también contrasta el ROI de la selección de la ficha con una mezcla congelada y umbral por liga, un filtro de discrepancia con cupo diario y la ejecución 1X2 en la misma casa de apertura.
+
 El CSV recoge cada configuración, corte y muestra. Las cachés locales se guardan en `.qa-nube/experimentos/`. El generador conserva sus pesos por versión en `modelos_entrenados/`. En los 2.686 partidos reservados de abril a junio, la red y la combinación dieron log-loss 1,03656 y 1,03480, Brier 0,62283 y 0,62187, acierto 48,51 % y 48,36 %, y ECE 0,01306 y 0,00942. En el bloque de diciembre el log-loss pasó de 1,00678 a 1,00788. El [informe del ciclo](experimentos/INFORME.md) detalla ambas muestras y la cobertura de los mercados.
 
 Usa `--confirmar` cuando haya nuevos resultados. Conserva las filas originales y evalúa los parámetros elegidos en el catálogo indicado. Para las políticas de selección, repite el recorrido quincenal con la información anterior a cada corte. Para reproducir exactamente la búsqueda inicial de cuotas, pasa al banco la copia del catálogo anterior mediante `--catalogo`.

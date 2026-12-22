@@ -284,6 +284,8 @@ def main():
         if a.ronda==8:
             from experimentos.aperturas import evaluar
             evaluar(b,a.catalogo,a.cuotas)
+            from experimentos.politicas_ronda8 import evaluar_recomendaciones
+            evaluar_recomendaciones(b,a.catalogo,a.cuotas)
         else:
             from experimentos.continuacion import deportes
             deportes(b,a.ronda,a.catalogo)

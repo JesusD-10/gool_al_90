@@ -33,7 +33,7 @@ def lecturas(ruta):
         yield from fuente.filas("operational_odds_snapshots",columnas=CAMPOS)
 
 
-def abrir(catalogo,cuotas):
+def abrir(catalogo,cuotas, *, misma_casa=False):
     with closing(sqlite3.connect(catalogo.resolve().as_uri()+"?mode=ro",uri=True)) as db:
         alias=dict(db.execute("select id,partido from alias"))
         juegos={}
@@ -66,12 +66,24 @@ def abrir(catalogo,cuotas):
         if not np.isfinite(precio).all() or min(precio)<=1:
             continue
         clave=(disponible,visto,proveedor,casa,precio)
+        par=i,proveedor,casa
+        destino = par if misma_casa else i
         if disponible<corte:
-            par=i,proveedor,casa
             if par not in primeras or clave<primeras[par]:
                 primeras[par]=clave
-        elif visto>=corte and (i not in ejecucion or clave<ejecucion[i]):
-            ejecucion[i]=clave
+        elif visto>=corte and (destino not in ejecucion or clave<ejecucion[destino]):
+            ejecucion[destino]=clave
+    if misma_casa:
+        aperturas = {}
+        for (i, _, _), lectura in primeras.items():
+            if i not in aperturas or lectura < aperturas[i]:
+                aperturas[i] = lectura
+        filas = []
+        for i, (_, _, proveedor, casa, precios) in aperturas.items():
+            siguiente = ejecucion.get((i, proveedor, casa))
+            dia, _, _, p, y = juegos[i]
+            filas.append((dia, i, p, y, precios, siguiente[-1] if siguiente else None))
+        return sorted(filas)
     casas=defaultdict(lambda:defaultdict(list))
     for (i,prov,casa),v in primeras.items():
         inversa=1/np.array(v[-1])

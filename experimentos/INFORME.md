@@ -190,3 +190,39 @@ El filtro con cupo ganó dinero en dos de cuatro quincenas con liquidaciones. La
 **Verificación.** SQLite pasó la comprobación rápida de integridad. La ficha IA, la página de modelos y sus dos respuestas API devolvieron HTTP 200 con cuentas temporales. Pasaron las cuatro pruebas nuevas sobre cortes temporales, selección sin conocer el resultado, cupos y pares de cuotas. Ocho módulos de la suite completa quedaron pendientes porque el intérprete accesible carecía de NumPy.
 
 **Siguiente ronda.** Congelar los pesos de mezcla y validarlos en meses completos nuevos. Medir la discrepancia específica de cada mercado secundario. Comparar la señal con la apertura de una sola casa y liquidarla con la siguiente cuota observada antes del inicio.
+
+## Ronda 8
+
+Se conserva la recomendación de baja confianza con un máximo de tres unidades. La apertura concordante mejoró el pronóstico 1X2 en los tres meses con cobertura, pero empeoró la calibración. La prueba de ejecución en una sola casa apenas permitió liquidar dos apuestas de control. El catálogo disponible llegaba al 21 de diciembre, el mismo corte que en la ronda 7. Los ensayos son reconstrucciones históricas.
+
+### Recomendación de la ficha
+
+Se evaluaron cuatro quincenas desde el 1 de noviembre, arriesgando una unidad por selección. Se congeló el peso del mercado tras el ajuste de octubre (76 % en 1X2, 4 % en goles y cero en los demás). Cada quincena se recalculó el umbral de ventaja con 51 valores por mercado y regularización por liga. El segundo ensayo usó 55 combinaciones de tolerancia y cupo diario compartido, por orden de inicio. Midió la dispersión entre los cinco modelos base para el lado elegido en 1X2, la diferencia con la logística directa en ambos anotan y goles a 2,5, y la diferencia con Poisson en tarjetas y córners. El filtro exige una alternativa para la misma línea. Ambos ajustes excluyeron la víspera y supusieron ya liquidados los resultados anteriores disponibles en el catálogo.
+
+| Mercado | Control ROI (n) | Mezcla congelada y umbral por liga | Discrepancia y cupo |
+|---|---:|---:|---:|
+| 1X2 | +3,00 % (25) | +13,67 % (9) | −53,67 % (12) |
+| Goles | +7,07 % (76) | +3,36 % (72) | −100 % (1) |
+| Ambos anotan | −18,89 % (18) | −18,89 % (18) | −100 % (1) |
+| Córners | +4,10 % (20) | +4,10 % (20) | −39,00 % (3) |
+| Tarjetas | −6,46 % (24) | −6,46 % (24) | −7,50 % (2) |
+| **Total** | **+1,22 % (163)** | **−0,34 % (143)** | **−51,37 % (19)** |
+
+La mezcla con umbral ganó 1,24 unidades en la primera quincena y perdió 0,76 y 0,96 en las dos siguientes. La última quedó sin liquidaciones. El filtro con cupo perdió en las cuatro. En el registro más amplio de todas las opciones de producción siguen negativos 1X2 (−6,59 %), goles (−4,75 %) y córners (−0,57 %). Córners también conserva el mayor log-loss binario de referencia, 0,69094.
+
+### Cuotas de apertura
+
+El extracto local contenía aperturas para 373 partidos y precios posteriores antes del inicio para 70. Ningún partido tenía aperturas de dos proveedores. Se compararon tres señales sobre los mismos 281 encuentros fuera de ajuste, con 51 pesos y selección quincenal por log-loss.
+
+| Pronóstico 1X2 | Log-loss | Brier | Acierto | ECE | Meses con menor log-loss que el control |
+|---|---:|---:|---:|---:|---:|
+| Producción | 0,96637 | 0,57095 | 54,80 % | 0,02757 | — |
+| Apertura por proveedor | 0,93157 | 0,54877 | 58,72 % | 0,04427 | 2/3 |
+| Peso por precisión previa | 0,95238 | 0,56209 | 55,16 % | 0,02863 | 3/3 |
+| Apertura concordante entre casas | 0,92949 | 0,54746 | 58,01 % | 0,04546 | 3/3 |
+
+La simulación que elige al observar el precio posterior liquidó 17 controles y entre 7 y 15 recomendaciones por candidato. En un ensayo separado se eligió la primera casa observada antes de medianoche en Lima y se fijó el lado con su precio de apertura. La liquidación exigió la siguiente lectura observada y recibida después del corte y antes del inicio, del mismo proveedor y casa. En las tres quincenas con aperturas desde noviembre, el ajuste eligió 100 % de probabilidad implícita sin margen. Ninguna selección superó el umbral. El control emitió 41 y liquidó dos (+1,60 unidades). El ROI del candidato queda sin estimar.
+
+**Reproducción y verificación.** Se ejecutó `python -m experimentos.rondas --ronda 8 --cuotas .qa-nube/experimentos/aperturas-fuentes.csv`. Los resultados por corte están en `resultados.csv` bajo `ronda_8`. Pasaron 69 pruebas y la comprobación de integridad de SQLite. Con cuentas temporales devolvieron HTTP 200 la ficha IA, la página de modelos y sus dos rutas API.
+
+**Siguiente ronda.** Validar prospectivamente los pesos congelados durante meses completos posteriores al 21 de diciembre. Medir calibración por rango y cobertura de la apertura concordante. Registrar lecturas sucesivas de la misma casa para comparar precio de señal, ejecución y cierre.

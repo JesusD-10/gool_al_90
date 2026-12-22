@@ -62,7 +62,7 @@ def liquidar(clave, gl, gv, stats):
     return total > linea if lado == "over" else total < linea
 
 
-def cargar(ruta):
+def cargar(ruta, *, corte=CORTE, medir_dispersion=None):
     with closing(sqlite3.connect(ruta.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         consulta = """select fecha, liga_id, estado, goles_local, goles_visita, detalle from partidos
                       where fecha <= ? and kickoff is not null and json_extract(detalle,'$.analysis.stake.method')='kelly'
@@ -72,12 +72,13 @@ def cargar(ruta):
                       and (json_extract(detalle,'$.analysis.market.asOf') is null
                            or julianday(json_extract(detalle,'$.analysis.market.asOf')) < julianday(kickoff))
                       order by fecha, julianday(kickoff), id"""
-        for dia, liga, estado, gl, gv, detalle in db.execute(consulta, (CORTE,)):
+        for dia, liga, estado, gl, gv, detalle in db.execute(consulta, (corte,)):
             partido = json.loads(detalle)
             a = partido["analysis"]
             k = a["stake"]
             gano = liquidar(k["key"], gl, gv, partido.get("postMatchStats") or {}) if estado == "finished" else None
-            yield Pick(dia, liga, k["family"], k["probability"], k["odds"], prob_casa(a, k), a.get("agreement"), gano)
+            dispersion = medir_dispersion(a, k) if medir_dispersion else a.get("agreement")
+            yield Pick(dia, liga, k["family"], k["probability"], k["odds"], prob_casa(a, k), dispersion, gano)
 
 
 def quincena(dia):
